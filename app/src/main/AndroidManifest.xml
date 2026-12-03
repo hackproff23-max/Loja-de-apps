@@ -23,6 +23,7 @@
 
         <activity android:name=".DetailActivity" android:exported="false" />
         <activity android:name=".UpdatesActivity" android:exported="false" />
+        <activity android:name=".DownloadManagerActivity" android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
