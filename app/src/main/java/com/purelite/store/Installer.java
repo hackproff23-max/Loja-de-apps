@@ -30,7 +30,19 @@ public class Installer {
         r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
         r.setDestinationInExternalFilesDir(c, Environment.DIRECTORY_DOWNLOADS, pkg + ".apk");
         DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
-        return dm.enqueue(r);
+        long id = dm.enqueue(r);
+        android.content.SharedPreferences prefs = c.getSharedPreferences("managed_downloads", Context.MODE_PRIVATE);
+        prefs.edit().putString("dl_" + id + "_pkg", pkg).putString("dl_" + id + "_title", title)
+                .putLong("dl_" + id + "_created", System.currentTimeMillis()).apply();
+        return id;
+    }
+
+    public static void cancel(Context c, long id) {
+        DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
+        dm.remove(id);
+        c.getSharedPreferences("managed_downloads", Context.MODE_PRIVATE).edit()
+                .remove("dl_" + id + "_pkg").remove("dl_" + id + "_title")
+                .remove("dl_" + id + "_created").apply();
     }
 
     /** {status, baixado, total}. */
