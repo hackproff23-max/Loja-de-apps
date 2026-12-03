@@ -32,7 +32,7 @@ public class Installer {
         DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
         long id = dm.enqueue(r);
         android.content.SharedPreferences prefs = c.getSharedPreferences("managed_downloads", Context.MODE_PRIVATE);
-        prefs.edit().putString("dl_" + id + "_pkg", pkg).putString("dl_" + id + "_title", title)
+        prefs.edit().putString("dl_" + id + "_pkg", pkg).putString("dl_" + id + "_title", title).putString("dl_" + id + "_url", url)
                 .putLong("dl_" + id + "_created", System.currentTimeMillis()).apply();
         return id;
     }
@@ -41,7 +41,7 @@ public class Installer {
         DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
         dm.remove(id);
         c.getSharedPreferences("managed_downloads", Context.MODE_PRIVATE).edit()
-                .remove("dl_" + id + "_pkg").remove("dl_" + id + "_title")
+                .remove("dl_" + id + "_pkg").remove("dl_" + id + "_title").remove("dl_" + id + "_url")
                 .remove("dl_" + id + "_created").apply();
     }
 
