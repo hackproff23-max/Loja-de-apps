@@ -133,8 +133,8 @@ public class MainActivity extends AppCompatActivity {
                 if (my != token) return;
                 try {
                     List<AppItem> list = sec[1].isEmpty()
-                            ? AptoideClient.home(g)
-                            : AptoideClient.search(sec[1], true);
+                            ? HappyModClient.home(g)
+                            : HappyModClient.search(sec[1], true);
                     if (!list.isEmpty()) {
                         added++;
                         final String title = sec[0];
@@ -195,7 +195,7 @@ public class MainActivity extends AppCompatActivity {
         loading.setVisibility(View.VISIBLE);
         pool.execute(() -> {
             try {
-                List<AppItem> res = AptoideClient.search(q);
+                List<AppItem> res = HappyModClient.search(q);
                 ui.post(() -> {
                     if (my != token) return;
                     loading.setVisibility(View.INVISIBLE);

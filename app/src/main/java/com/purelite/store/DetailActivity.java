@@ -109,7 +109,7 @@ public class DetailActivity extends AppCompatActivity {
             String d = "Sem descrição disponível.";
             String img = "";
             try {
-                String[] r = AptoideClient.detail(item);
+                String[] r = HappyModClient.detail(item);
                 if (!r[0].isEmpty()) d = r[0];
                 img = r[1];
             } catch (Exception ignored) {
@@ -124,7 +124,7 @@ public class DetailActivity extends AppCompatActivity {
         pool.execute(() -> {
             List<VersionItem> list = null;
             try {
-                list = AptoideClient.versions(item);
+                list = HappyModClient.versions(item);
             } catch (Exception ignored) {
             }
             final List<VersionItem> res = list;
@@ -217,8 +217,8 @@ public class DetailActivity extends AppCompatActivity {
         pool.execute(() -> {
             String url = null;
             try {
-                url = want != null ? AptoideClient.resolveDownload(want.href)
-                        : AptoideClient.latestUrl(item);
+                url = want != null ? HappyModClient.resolveDownload(want.href)
+                        : HappyModClient.latestUrl(item);
             } catch (Exception ignored) {
             }
             final String fu = url;
