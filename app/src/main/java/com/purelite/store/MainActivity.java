@@ -140,8 +140,8 @@ public class MainActivity extends AppCompatActivity {
             pool.execute(() -> {
                 try {
                     List<AppItem> list = query.isEmpty()
-                            ? LiteApksClient.home(g)
-                            : LiteApksClient.search(query, true);
+                            ? AptoideClient.home(g)
+                            : AptoideClient.search(query, true);
                     if (!list.isEmpty()) {
                         ui.post(() -> {
                             if (my == token) {
@@ -204,7 +204,7 @@ public class MainActivity extends AppCompatActivity {
         loading.setVisibility(View.VISIBLE);
         pool.execute(() -> {
             try {
-                List<AppItem> res = LiteApksClient.search(q);
+                List<AppItem> res = AptoideClient.search(q);
                 ui.post(() -> {
                     if (my != token) return;
                     loading.setVisibility(View.INVISIBLE);
