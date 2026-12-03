@@ -12,6 +12,8 @@ import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.Button;
+import android.app.AlertDialog;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -53,6 +55,10 @@ public class MainActivity extends AppCompatActivity {
 
     private AppAdapter results;
     private TextView status, titleList, tabGamesText, tabAppsText;
+    private LinearLayout filters;
+    private boolean offlineOnly = false;
+    private String ageFilter = "";
+    private String categoryFilter = "";
     private View loading, tabGamesLine, tabAppsLine, listMain;
     private LinearLayout sections;
     private EditText search;
@@ -78,6 +84,8 @@ public class MainActivity extends AppCompatActivity {
         tabAppsText = findViewById(R.id.tab_apps_text);
         tabGamesLine = findViewById(R.id.tab_games_line);
         tabAppsLine = findViewById(R.id.tab_apps_line);
+        filters = findViewById(R.id.filters);
+        setupFilters();
 
         RecyclerView rm = findViewById(R.id.list_main);
         listMain = rm;
@@ -88,6 +96,7 @@ public class MainActivity extends AppCompatActivity {
         loadMore.setOnClickListener(v -> loadMoreResults());
 
         findViewById(R.id.updates).setOnClickListener(v -> startActivity(new android.content.Intent(this, UpdatesActivity.class)));
+        findViewById(R.id.downloads).setOnClickListener(v -> startActivity(new android.content.Intent(this, DownloadManagerActivity.class)));
         findViewById(R.id.tab_games).setOnClickListener(v -> selectTab(true));
         findViewById(R.id.tab_apps).setOnClickListener(v -> selectTab(false));
 
@@ -97,7 +106,7 @@ public class MainActivity extends AppCompatActivity {
                 String q = search.getText().toString().trim();
                 InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
                 imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
-                if (q.isEmpty()) loadHome(); else runSearch(q);
+                if (q.isEmpty()) loadHome(); else runFilteredSearch(q);
                 return true;
             }
             return false;
@@ -112,6 +121,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void selectTab(boolean g) {
+        offlineOnly = false; ageFilter = ""; categoryFilter = "";
+        setupFilters();
         games = g;
         tabGamesText.setTextColor(g ? Color.WHITE : Color.parseColor("#B7DDBC"));
         tabAppsText.setTextColor(g ? Color.parseColor("#B7DDBC") : Color.WHITE);
@@ -198,6 +209,43 @@ public class MainActivity extends AppCompatActivity {
         ad.set(list);
         sections.addView(rv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void setupFilters() {
+        filters.removeAllViews();
+        addFilterChip("Todos", () -> { offlineOnly=false; ageFilter=""; categoryFilter=""; if (!search.getText().toString().trim().isEmpty()) runFilteredSearch(search.getText().toString().trim()); else loadHome(); });
+        String[][] options = games ? new String[][]{{"Ação","action game"},{"Aventura","adventure game"},{"Corrida","racing game"},{"Esportes","sports game"},{"RPG","rpg game"},{"Estratégia","strategy game"},{"Puzzle","puzzle game"},{"Simulação","simulation game"}} : new String[][]{{"Redes sociais","social app"},{"Ferramentas","tools app"},{"Fotos","photo editor"},{"Música","music player"},{"Comunicação","messenger"},{"Produtividade","productivity app"},{"Navegador","browser"},{"Personalização","launcher"}};
+        for (String[] option : options) addFilterChip(option[0], () -> { categoryFilter=option[1]; runFilteredSearch(search.getText().toString().trim()); });
+        addFilterChip(games ? "Classificação" : "Categoria", () -> {
+            if (games) {
+                String[] labels={"Livre / PEGI 3","10+","12+","14+","16+","18+"};
+                String[] terms={"PEGI 3 game","PEGI 7 game","PEGI 12 game","PEGI 12 game","PEGI 16 game","PEGI 18 game"};
+                new AlertDialog.Builder(this).setTitle("Classificação indicativa").setItems(labels,(d,w)->{ageFilter=terms[w];runFilteredSearch(search.getText().toString().trim());}).show();
+            } else {
+                String[] labels={"Todas","Redes sociais","Ferramentas","Produtividade","Fotos e vídeo","Música","Educação","Saúde e fitness"};
+                String[] terms={"","social app","tools app","productivity app","photo video app","music audio app","education app","health fitness app"};
+                new AlertDialog.Builder(this).setTitle("Categoria de aplicativos").setItems(labels,(d,w)->{categoryFilter=terms[w];runFilteredSearch(search.getText().toString().trim());}).show();
+            }
+        });
+        addFilterChip(offlineOnly ? "✓ Offline" : "Offline", () -> { offlineOnly=!offlineOnly; runFilteredSearch(search.getText().toString().trim()); setupFilters(); });
+    }
+
+    private void addFilterChip(String label, Runnable action) {
+        TextView chip = new TextView(this);
+        chip.setText(label); chip.setTextSize(12); chip.setTextColor(Color.parseColor("#245D35"));
+        chip.setBackgroundResource(R.drawable.bg_search);
+        chip.setPadding(dp(13), dp(9), dp(13), dp(9));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2,-2); lp.setMargins(dp(4),dp(5),dp(4),dp(5));
+        filters.addView(chip,lp); chip.setOnClickListener(v -> action.run());
+    }
+
+    private void runFilteredSearch(String raw) {
+        String q = raw == null ? "" : raw.trim();
+        if (q.isEmpty()) q = games ? "popular games" : "popular apps";
+        if (!categoryFilter.isEmpty()) q += " " + categoryFilter;
+        if (!ageFilter.isEmpty()) q += " " + ageFilter;
+        if (offlineOnly) q += " offline";
+        runSearch(q);
     }
 
     private void runSearch(String q) {
