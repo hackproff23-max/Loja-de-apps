@@ -143,8 +143,8 @@ public class DetailActivity extends AppCompatActivity {
         }
         int incompatible = 0;
         for (VersionItem v : all) compatible.add(v); // exibe todas; incompatíveis ficam identificadas
-        verStatus.setText("MOD: versões encontradas no PlayMods • OFICIAL: versão atual na Google Play. " +
-                "Versões antigas oficiais só aparecem se a loja as disponibilizar.");
+        verStatus.setText("Versões MOD e originais publicadas pelo próprio PlayMods. " +
+                "A versão original só aparece quando o site disponibiliza o download.");
         for (int i = 0; i < compatible.size(); i++) {
             final int idx = i;
             VersionItem v = compatible.get(i);
@@ -158,11 +158,7 @@ public class DetailActivity extends AppCompatActivity {
             t.setPadding(24, 22, 24, 22);
             t.setAlpha(ok ? 1f : 0.55f);
             t.setOnClickListener(x -> {
-                if ("OFICIAL".equals(v.type)) {
-                    try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(v.href))); }
-                    catch (Exception ignored) { verStatus.setText("Não foi possível abrir a Google Play."); }
-                } else if (ok) select(idx);
+                if (ok) select(idx);
                 else verStatus.setText("Esta versão não atende aos requisitos detectados no seu aparelho.");
             });
             verBox.addView(t);
@@ -204,7 +200,6 @@ public class DetailActivity extends AppCompatActivity {
 
     private void select(int idx) {
         chosen = compatible.get(idx);
-        if ("OFICIAL".equals(chosen.type)) return;
         for (int i = 0; i < rows.size(); i++) {
             TextView t = rows.get(i);
             boolean on = i == idx;
@@ -227,13 +222,6 @@ public class DetailActivity extends AppCompatActivity {
         dlStatus.setVisibility(View.VISIBLE);
         dlStatus.setText("Procurando o link do APK...");
         final VersionItem want = chosen;
-        if (want != null && "OFICIAL".equals(want.type)) {
-            try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
-                    android.net.Uri.parse(want.href))); }
-            catch (Exception ignored) { dlStatus.setText("Não foi possível abrir a Google Play."); }
-            resetButton();
-            return;
-        }
         pool.execute(() -> {
             String url = null;
             try {
