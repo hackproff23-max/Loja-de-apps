@@ -1,0 +1,390 @@
+package com.purelite.store;
+
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.net.URL;
+import java.util.*;
+import java.util.concurrent.*;
+
+/** Catálogo LiteAPKs consumido pela interface Android nativa do PureLite. */
+public final class LiteApksClient {
+    public static final String HOME = "https://liteapks.com/";
+    public static final String UA = "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36 PureLite/9.0";
+    private static final int TIMEOUT = 12000;
+    private static final long CACHE_MS = 3 * 60 * 1000L;
+    private static final Map<String, CachedPage> PAGE_CACHE = new ConcurrentHashMap<>();
+    private static final class CachedPage { final Document doc; final long time; CachedPage(Document d) { doc=d; time=System.currentTimeMillis(); } }
+    private static final ExecutorService SEARCH_POOL = Executors.newFixedThreadPool(4);
+    private LiteApksClient() {}
+
+    private static Document page(String url) throws IOException {
+        CachedPage cached = PAGE_CACHE.get(url);
+        if (cached != null && System.currentTimeMillis() - cached.time < CACHE_MS) return cached.doc;
+
+        IOException last = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                org.jsoup.Connection.Response response = Jsoup.connect(url)
+                        // Use a normal browser identity; some edge/CDN rules reject custom app UAs.
+                        .userAgent("Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+                        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
+                        .header("Accept-Language", "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7")
+                        .header("Cache-Control", "no-cache")
+                        .referrer(HOME)
+                        .timeout(15000)
+                        .followRedirects(true)
+                        .ignoreHttpErrors(true)
+                        .execute();
+                int status = response.statusCode();
+                Document doc = response.parse();
+                if (status == 403 || status == 429)
+                    throw new IOException("LiteAPKs recusou a conexão (HTTP " + status + "). Tente novamente mais tarde.");
+                if (status < 200 || status >= 400)
+                    throw new IOException("LiteAPKs respondeu HTTP " + status + ".");
+                PAGE_CACHE.put(url, new CachedPage(doc));
+                return doc;
+            } catch (IOException e) {
+                last = e;
+                if (attempt == 0 && !(e.getMessage() != null && e.getMessage().startsWith("LiteAPKs respondeu HTTP"))) {
+                    try { Thread.sleep(350); } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Carregamento interrompido.", interrupted);
+                    }
+                }
+            }
+        }
+        throw new IOException("Falha ao acessar LiteAPKs: " +
+                (last == null || last.getMessage() == null ? "erro de rede desconhecido" : last.getMessage()), last);
+    }
+    private static String clean(String s) { return s == null ? "" : s.replaceAll("\\s+", " ").trim(); }
+    private static String abs(Element e, String attr) {
+        if(e==null)return "";
+        String v=e.absUrl(attr);if(v==null||v.isEmpty())v=e.attr(attr);
+        if(v.startsWith("//"))v="https:"+v;
+        if(v.startsWith("/"))v=HOME.substring(0,HOME.length()-1)+v;
+        return v==null?"":v.trim();
+    }
+    private static boolean catalogUrl(String value) {
+        try {
+            URL u=new URL(value);String h=u.getHost().toLowerCase(Locale.ROOT),p=u.getPath().toLowerCase(Locale.ROOT);
+            return "https".equalsIgnoreCase(u.getProtocol())&&(h.equals("liteapks.com")||h.equals("liteapks.com"))
+                    &&p.matches(".*/(app|game)/[^/]+/?");
+        }catch(Exception e){return false;}
+    }
+    private static String srcset(String value){
+        if(value==null||value.trim().isEmpty())return "";
+        for(String candidate:value.split(",")){
+            String u=candidate.trim().split("\\s+")[0];
+            if(u.startsWith("http"))return u;
+            if(u.startsWith("//"))return "https:"+u;
+        }
+        return "";
+    }
+    private static String image(Element a){
+        if(a==null)return "";
+        Element scope=a;
+        for(int level=0;level<3&&scope!=null;level++,scope=scope.parent()){
+            for(Element img:scope.select("img")){
+                for(String k:new String[]{"data-src","data-original","data-lazy-src","data-original-src","data-image","src","data-srcset","srcset"}){
+                    String raw=img.attr(k),v=k.contains("srcset")?srcset(raw):raw.trim();
+                    if(v.startsWith("//"))v="https:"+v;
+                    if(v.startsWith("http"))return v;
+                    if(v.startsWith("/"))return HOME.substring(0,HOME.length()-1)+v;
+                }
+            }
+            for(Element source:scope.select("picture source[srcset]")){
+                String v=srcset(source.attr("srcset"));if(!v.isEmpty())return v;
+            }
+            for(Element styled:scope.select("[style*=background]")){
+                java.util.regex.Matcher m=java.util.regex.Pattern.compile("url\\(['\\\"]?(.*?)['\\\"]?\\)").matcher(styled.attr("style"));
+                if(m.find()){
+                    String v=m.group(1);if(v.startsWith("//"))v="https:"+v;
+                    if(v.startsWith("/"))v=HOME.substring(0,HOME.length()-1)+v;
+                    if(v.startsWith("http"))return v;
+                }
+            }
+        }
+        return "";
+    }
+    private static String packageKey(String url){
+        try{String p=new URL(url).getPath(),s=p.substring(p.lastIndexOf('/')+1).replaceAll("[^A-Za-z0-9]+","_");
+            if(s.length()>70)s=s.substring(0,70);return "playmods_"+s.toLowerCase(Locale.ROOT);
+        }catch(Exception e){return "playmods_app";}
+    }
+    private static String extractName(Element a) {
+        // A estrutura atual mistura título, nota, descrição e botão dentro do mesmo link.
+        for (String selector : new String[]{"h1,h2,h3,h4", "[class*=title]", "[class*=name]", "[itemprop=name]"}) {
+            for (Element e : a.select(selector)) {
+                String value = clean(e.text());
+                if (value.length() >= 2 && value.length() <= 100
+                        && !value.toLowerCase(Locale.ROOT).contains("download mod")
+                        && !value.toLowerCase(Locale.ROOT).contains("baixar mod")) return value;
+            }
+        }
+        // Fallback: o primeiro texto antes da nota/versão e da descrição do app.
+        String raw = clean(a.text());
+        if (raw.isEmpty()) raw = clean(a.attr("aria-label"));
+        if (raw.isEmpty()) raw = clean(a.attr("title"));
+        java.util.regex.Matcher rating = java.util.regex.Pattern
+                .compile("^(.{2,90}?)(?:\\\\s+\\\\d(?:\\\\.\\\\d)?(?:\\\\s|$))").matcher(raw);
+        if (rating.find()) return clean(rating.group(1));
+        int download = raw.toLowerCase(Locale.ROOT).indexOf("download mod");
+        if (download > 0) raw = raw.substring(0, download);
+        int portuguese = raw.toLowerCase(Locale.ROOT).indexOf("baixar mod");
+        if (portuguese > 0) raw = raw.substring(0, portuguese);
+        // Se o card não tiver heading, usa o menor texto interno que pareça um título.
+        String best = "";
+        for (Element e : a.select("span,div,p,strong,b")) {
+            String value = clean(e.ownText());
+            if (value.length() >= 2 && value.length() <= 90
+                    && (best.isEmpty() || value.length() < best.length())) best = value;
+        }
+        if (!best.isEmpty()) return best;
+        // Último recurso: nunca descarta um card só porque a descrição veio junto.
+        if (raw.length() > 90) raw = raw.substring(0, 90).trim();
+        return clean(raw);
+    }
+
+    private static java.util.List<AppItem> parseCards(Document d) {
+        Map<String, AppItem> out = new LinkedHashMap<>();
+        for (Element a : d.select("a[href]")) {
+            String href = abs(a, "href");
+            if (!catalogUrl(href)) continue;
+            String name = extractName(a);
+            name = name.replaceAll("(?i)\\\\b(Download Mod|Baixar Mod|MOD APK)\\\\b", "").trim();
+            if (name.isEmpty() || name.length() > 120) continue;
+            String icon = image(a);
+            // Não deixa uma imagem decorativa do card substituir a capa: prefere imagem com alt.
+            if (icon.isEmpty()) {
+                Element img = a.selectFirst("img");
+                if (img != null) {
+                    String candidate = img.attr("abs:src");
+                    if (candidate.isEmpty()) candidate = img.attr("abs:data-src");
+                    if (candidate.startsWith("http")) icon = candidate;
+                }
+            }
+            out.put(href, new AppItem(name, icon, href, packageKey(href)));
+        }
+        return new ArrayList<>(out.values());
+    }
+    public static java.util.List<AppItem> home(boolean games)throws IOException{
+        Document d = page(HOME + (games ? "games" : "apps"));
+        java.util.List<AppItem> items = parseCards(d);
+        if (items.isEmpty()) items = parseCards(page(HOME));
+        return items;
+    }
+    private static String categoryPath(String query){
+        String q=query.toLowerCase(Locale.ROOT);
+        if(q.contains("action"))return "games/action";
+        if(q.contains("racing"))return "games/racing";
+        if(q.contains("sports"))return "games/sports";
+        if(q.contains("puzzle"))return "games/puzzle";
+        if(q.contains("strategy"))return "games/strategy";
+        if(q.contains("adventure"))return "games/adventure";
+        if(q.contains("simulation"))return "games/simulation";
+        if(q.contains("rpg"))return "games/rpg";
+        if(q.contains("social"))return "apps/social";
+        if(q.contains("tools")||q.contains("browser")||q.contains("launcher"))return "apps/tools";
+        if(q.contains("photo"))return "apps/photography";
+        if(q.contains("music"))return "apps/video-music";
+        if(q.contains("messenger"))return "apps/communication";
+        if(q.contains("productivity"))return "apps/business";
+        return "";
+    }
+    private static String normalize(String s){
+        return java.text.Normalizer.normalize(s==null?"":s,java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+"," ").trim();
+    }
+    private static boolean matches(AppItem item,String query){
+        String q=normalize(query),name=normalize(item.name),slug=normalize(item.path);
+        if(q.isEmpty())return false;
+        if(name.contains(q)||slug.contains(q))return true;
+        for(String word:q.split("\\s+"))
+            if(word.length()>1&&!name.contains(word)&&!slug.contains(word))return false;
+        return true;
+    }
+    private static java.util.List<AppItem> filter(java.util.List<AppItem> source,String query){
+        java.util.List<AppItem> out=new ArrayList<>();
+        for(AppItem item:source)if(matches(item,query))out.add(item);
+        return out;
+    }
+    public static java.util.List<AppItem> search(String query)throws IOException{return search(query,false);}
+    public static java.util.List<AppItem> search(String query,boolean hideIncompat)throws IOException{
+        if(query==null||query.trim().isEmpty())return new ArrayList<>();
+        String q=URLEncoder.encode(query,"UTF-8");
+        for(String url:new String[]{HOME+"?s="+q,HOME+"search/"+q+"/"}){
+            try {
+                java.util.List<AppItem> result=filter(parseCards(page(url)),query);
+                if(!result.isEmpty())return result;
+            } catch(Exception ignored) {}
+        }
+        // Fallback leve: procura em listagens gerais e filtra localmente.
+        Map<String,AppItem> found=new LinkedHashMap<>();
+        for(String section:new String[]{"apps","games",""}) {
+            try { for(AppItem item:filter(parseCards(page(HOME+section)),query)) found.put(item.path,item); }
+            catch(Exception ignored) {}
+        }
+        return new ArrayList<>(found.values());
+    }
+    public static String[] detail(AppItem item)throws IOException{
+        if(!catalogUrl(item.path))throw new IOException("Página do LiteAPKs inválida");
+        Document d=page(item.path);
+        String desc=clean(d.select("meta[name=description]").attr("content"));
+        if(desc.isEmpty())desc=clean(d.select("meta[property=og:description]").attr("content"));
+        if(desc.isEmpty()){Element p=d.selectFirst("main p,article p,.description");if(p!=null)desc=clean(p.text());}
+        String banner=d.select("meta[property=og:image]").attr("content");
+        if(banner.startsWith("//"))banner="https:"+banner;
+        if(banner.startsWith("/")&&!banner.startsWith("//"))banner=HOME.substring(0,HOME.length()-1)+banner;
+        if(banner.isEmpty())banner=image(d.selectFirst("main"));
+        return new String[]{desc,banner};
+    }
+    private static int sdkFrom(String text){
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?i)Android\\s+(\\d+(?:\\.\\d+)?)\\s*\\+").matcher(text);
+        if(!m.find())return -1;String v=m.group(1);
+        if(v.startsWith("15"))return 35;if(v.startsWith("14"))return 34;if(v.startsWith("13"))return 33;
+        if(v.startsWith("12"))return 31;if(v.startsWith("11"))return 30;if(v.startsWith("10"))return 29;
+        if(v.startsWith("9"))return 28;if(v.startsWith("8"))return 26;if(v.startsWith("7"))return 24;
+        if(v.startsWith("6"))return 23;if(v.startsWith("5"))return 21;return -1;
+    }
+    private static boolean https(String url) {
+        try { return "https".equalsIgnoreCase(new URL(url).getProtocol()); }
+        catch (Exception e) { return false; }
+    }
+
+    private static String normalizeUrl(String raw, String base) {
+        if (raw == null) return "";
+        String value = raw.trim().replace("&amp;", "&").replace("\\/", "/");
+        if (value.startsWith("//")) value = "https:" + value;
+        try {
+            java.net.URI b = new java.net.URI(base);
+            java.net.URI u = b.resolve(value);
+            return u.toString();
+        } catch (Exception e) { return value; }
+    }
+
+    private static String scriptDownload(Document d, String base) {
+        for (Element script : d.select("script")) {
+            String body = script.data();
+            if (body == null || body.isEmpty()) body = script.html();
+            body = body.replace("\\/", "/");
+            int from = 0;
+            while ((from = body.indexOf("http", from)) >= 0) {
+                int end = from;
+                while (end < body.length()) {
+                    char ch = body.charAt(end);
+                    if (Character.isWhitespace(ch) || ch == '"' || ch == '\'' || ch == '<' || ch == '>') break;
+                    end++;
+                }
+                String candidate = normalizeUrl(body.substring(from, end), base);
+                String low = candidate.toLowerCase(Locale.ROOT);
+                if (https(candidate) && (low.contains("download")
+                        || low.matches(".*\\.(apk|xapk)(\\?.*)?$"))) return candidate;
+                from = Math.max(end, from + 4);
+            }
+        }
+        return "";
+    }
+
+    private static String downloadTarget(Document d, String base) {
+        // Links de APK podem estar em atributos data-* ou no nome do arquivo,
+        // sem a palavra "download" no texto visível.
+        for (Element el : d.select("a[href], [data-download-url], [data-href], [data-url], [data-link], [data-file], button[onclick]")) {
+            String href = el.hasAttr("href") ? el.attr("href") : "";
+            for (String attr : new String[]{"data-download-url","data-href","data-url","data-link","data-file"}) {
+                if (href.isEmpty() && el.hasAttr(attr)) href = el.attr(attr);
+            }
+            if (href.isEmpty()) {
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("(?i)(?:location(?:\\.href)?|window\\.open|downloadUrl|download_url)\\s*(?:=|\\()\\s*['\\\"]([^'\\\"]+)").matcher(el.attr("onclick"));
+                if (m.find()) href = m.group(1);
+            }
+            String candidate = normalizeUrl(href, base);
+            String low = candidate.toLowerCase(Locale.ROOT);
+            String label = (clean(el.text()) + " " + el.attr("aria-label") + " " + el.attr("title")).toLowerCase(Locale.ROOT);
+            if (https(candidate) && (low.matches(".*\\\\.(apk|xapk)(\\\\?.*)?$")
+                    || label.contains(".apk") || label.contains(".xapk")
+                    || label.contains("download file") || label.contains("baixar arquivo"))) return candidate;
+        }
+
+        // URL assinada frequentemente fica dentro de JSON/JavaScript.
+        for (Element script : d.select("script")) {
+            String body = (script.data().isEmpty() ? script.html() : script.data())
+                    .replace("\\\\/", "/").replace("&amp;", "&");
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                    "(?i)(?:downloadUrl|download_url|fileUrl|file_url|apkUrl|apk_url|href)\\s*[:=]\\s*['\\\"]([^'\\\"]+)").matcher(body);
+            while (m.find()) {
+                String candidate = normalizeUrl(m.group(1), base);
+                String low = candidate.toLowerCase(Locale.ROOT);
+                if (https(candidate) && (low.matches(".*\\\\.(apk|xapk)(\\\\?.*)?$")
+                        || low.contains("download") || low.contains("file"))) return candidate;
+            }
+        }
+        return scriptDownload(d, base);
+    }
+
+    public static java.util.List<VersionItem> versions(AppItem item) throws IOException {
+        if (!catalogUrl(item.path)) throw new IOException("Página do LiteAPKs inválida");
+        Document d = page(item.path);
+        java.util.List<VersionItem> out = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (Element a : d.select("a[href]")) {
+            String href = abs(a, "href");
+            String label = clean(a.text() + " " + a.attr("aria-label") + " " + a.attr("title"));
+            String low = label.toLowerCase(Locale.ROOT);
+            String linkLow = href.toLowerCase(Locale.ROOT);
+            if (!(low.contains("download") || low.contains("baixar") || low.contains("apk")
+                    || linkLow.endsWith(".apk") || linkLow.contains("download"))) continue;
+            if (!https(href) || !seen.add(href)) continue;
+            String context = label;
+            Element parent = a.parent();
+            if (parent != null && clean(parent.text()).length() < 220) context = clean(parent.text());
+            boolean official = (low.contains("original") || low.contains("official") || low.contains("oficial"))
+                    && !low.contains("mod");
+            String name = context.isEmpty() ? (official ? "Versão original" : "Versão MOD") : context;
+            int sdk = sdkFrom(name + " " + clean(d.text()));
+            out.add(new VersionItem(name, href, sdk, name, official ? "OFICIAL" : "MOD"));
+        }
+        if (out.isEmpty()) {
+            // Só apresenta uma opção de página quando o site não expõe o link no HTML.
+            out.add(new VersionItem("Versão disponível no LiteAPKs", item.path, -1, "", "MOD"));
+        }
+        return out;
+    }
+
+    public static String resolveDownload(String href) throws IOException {
+        if (href == null || !https(href)) return null;
+        String current = href;
+        Set<String> visited = new LinkedHashSet<>();
+        for (int depth = 0; depth < 4; depth++) {
+            if (!visited.add(current)) break;
+            String low = current.toLowerCase(Locale.ROOT);
+            if (low.matches(".*\\\\.(apk|xapk)(\\\\?.*)?$")) return current;
+            Document d = page(current);
+            String target = downloadTarget(d, current);
+            if (target.isEmpty()) target = scriptDownload(d, current);
+            if (target.isEmpty()) {
+                for (Element a : d.select("a[href]")) {
+                    String label = clean(a.text()).toLowerCase(Locale.ROOT);
+                    String u = abs(a, "href");
+                    if ((label.contains("download") || label.contains("apk")) && https(u)) { target=u; break; }
+                }
+            }
+            if (target.isEmpty()) return null;
+            String next = normalizeUrl(target, current);
+            if (next.equals(current)) return null;
+            if (next.toLowerCase(Locale.ROOT).matches(".*\\\\.(apk|xapk)(\\\\?.*)?$")) return next;
+            current = next;
+        }
+        return current.toLowerCase(Locale.ROOT).matches(".*\\\\.(apk|xapk)(\\\\?.*)?$") ? current : null;
+    }
+
+    public static String latestUrl(AppItem item) throws IOException {
+        java.util.List<VersionItem> list = versions(item);
+        if (list.isEmpty()) return null;
+        return resolveDownload(list.get(0).href);
+    }
+
+}
