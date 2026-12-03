@@ -94,8 +94,9 @@ public class DetailActivity extends AppCompatActivity {
         verStatus = findViewById(R.id.ver_status);
         verBox = findViewById(R.id.ver_box);
 
-        verTitle.setText("Versões para o seu Android " + Build.VERSION.RELEASE
-                + (Build.SUPPORTED_64_BIT_ABIS.length > 0 ? " (64 bits)" : " (32 bits)"));
+        String abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "ABI desconhecida";
+        verTitle.setText("Versões para Android " + Build.VERSION.RELEASE
+                + " • API " + Build.VERSION.SDK_INT + " • " + abi);
 
         more.setOnClickListener(v -> {
             expanded = !expanded;
@@ -140,32 +141,43 @@ public class DetailActivity extends AppCompatActivity {
             verStatus.setText("Não consegui ler a lista de versões. Será baixada a mais recente, sem checagem prévia (o app confere a compatibilidade depois do download).");
             return;
         }
-        int hidden = 0;
-        for (VersionItem v : all) {
-            if (Compat.sdkOk(v.minSdk) && Compat.abiOk(v.text)) compatible.add(v);
-            else hidden++;
-        }
-        if (compatible.isEmpty()) {
-            verStatus.setText("Nenhuma versão compatível com o seu aparelho (Android " + Build.VERSION.RELEASE + ").");
-            install.setEnabled(false);
-            return;
-        }
-        verStatus.setText(hidden > 0
-                ? hidden + " versões ocultas por exigirem Android mais novo ou outra arquitetura."
-                : "Todas as versões listadas são compatíveis.");
+        int incompatible = 0;
+        for (VersionItem v : all) compatible.add(v); // exibe todas; incompatíveis ficam identificadas
+        verStatus.setText("MOD: versões encontradas no PlayMods • OFICIAL: versão atual na Google Play. " +
+                "Versões antigas oficiais só aparecem se a loja as disponibilizar.");
         for (int i = 0; i < compatible.size(); i++) {
             final int idx = i;
             VersionItem v = compatible.get(i);
+            boolean ok = "OFICIAL".equals(v.type) || (Compat.sdkOk(v.minSdk) && Compat.abiOk(v.text));
+            if (!ok) incompatible++;
             TextView t = new TextView(this);
-            String req = v.minSdk >= 0 ? "Android " + sdkName(v.minSdk) + "+" : "requisito não informado";
-            t.setText(v.name + "   •   " + req);
+            String req = v.minSdk >= 0 ? "Android " + sdkName(v.minSdk) + "+" : "Android não informado";
+            String state = ok ? "" : " • NÃO COMPATÍVEL COM ESTE APARELHO";
+            t.setText("[" + v.type + "] " + v.name + "   •   " + req + state);
             t.setTextSize(14);
             t.setPadding(24, 22, 24, 22);
-            t.setOnClickListener(x -> select(idx));
+            t.setAlpha(ok ? 1f : 0.55f);
+            t.setOnClickListener(x -> {
+                if ("OFICIAL".equals(v.type)) {
+                    try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(v.href))); }
+                    catch (Exception ignored) { verStatus.setText("Não foi possível abrir a Google Play."); }
+                } else if (ok) select(idx);
+                else verStatus.setText("Esta versão não atende aos requisitos detectados no seu aparelho.");
+            });
             verBox.addView(t);
             rows.add(t);
         }
-        select(0);
+        if (incompatible > 0) verStatus.append(" " + incompatible + " versão(ões) MOD incompatíveis foram mantidas na lista.");
+        int firstMod = -1;
+        for (int i=0;i<compatible.size();i++) if ("MOD".equals(compatible.get(i).type)
+                && Compat.sdkOk(compatible.get(i).minSdk) && Compat.abiOk(compatible.get(i).text)) { firstMod=i; break; }
+        if (firstMod >= 0) select(firstMod);
+        else {
+            chosen = null;
+            install.setText("ESCOLHA UMA VERSÃO MOD");
+            install.setEnabled(false);
+        }
     }
 
     private static String sdkName(int api) {
@@ -192,6 +204,7 @@ public class DetailActivity extends AppCompatActivity {
 
     private void select(int idx) {
         chosen = compatible.get(idx);
+        if ("OFICIAL".equals(chosen.type)) return;
         for (int i = 0; i < rows.size(); i++) {
             TextView t = rows.get(i);
             boolean on = i == idx;
@@ -214,6 +227,13 @@ public class DetailActivity extends AppCompatActivity {
         dlStatus.setVisibility(View.VISIBLE);
         dlStatus.setText("Procurando o link do APK...");
         final VersionItem want = chosen;
+        if (want != null && "OFICIAL".equals(want.type)) {
+            try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(want.href))); }
+            catch (Exception ignored) { dlStatus.setText("Não foi possível abrir a Google Play."); }
+            resetButton();
+            return;
+        }
         pool.execute(() -> {
             String url = null;
             try {
