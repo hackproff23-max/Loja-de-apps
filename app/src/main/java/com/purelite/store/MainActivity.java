@@ -154,7 +154,7 @@ public class MainActivity extends AppCompatActivity {
     private void fail(int my, Exception e) {
         if (my != token) return;
         loading.setVisibility(View.INVISIBLE);
-        status.setText("Não foi possível carregar. Verifique a internet e tente de novo.");
+        status.setText("Não foi possível carregar: " + e);
         status.setVisibility(View.VISIBLE);
     }
 
