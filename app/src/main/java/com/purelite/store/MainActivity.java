@@ -241,8 +241,12 @@ public class MainActivity extends AppCompatActivity {
 
     private void runFilteredSearch(String raw) {
         String q = raw == null ? "" : raw.trim();
-        if (q.isEmpty()) q = games ? "popular games" : "popular apps";
-        if (!categoryFilter.isEmpty()) q += " " + categoryFilter;
+        if (q.isEmpty()) {
+            if (!categoryFilter.isEmpty()) q = categoryFilter;
+            else if (!ageFilter.isEmpty()) q = ageFilter;
+            else q = offlineOnly ? (games ? "offline games" : "offline apps") : (games ? "popular games" : "popular apps");
+        }
+        if (!categoryFilter.isEmpty() && !q.equals(categoryFilter)) q += " " + categoryFilter;
         if (!ageFilter.isEmpty()) q += " " + ageFilter;
         if (offlineOnly) q += " offline";
         runSearch(q);
