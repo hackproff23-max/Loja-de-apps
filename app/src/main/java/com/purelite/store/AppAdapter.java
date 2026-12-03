@@ -17,6 +17,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.VH> {
     private final List<AppItem> items = new ArrayList<>();
     public AppAdapter(int layout) { this.layout = layout; }
     public void set(List<AppItem> list) { items.clear(); items.addAll(list); notifyDataSetChanged(); }
+    public void addAll(List<AppItem> list) { int start = items.size(); items.addAll(list); notifyItemRangeInserted(start, list.size()); }
     @NonNull @Override
     public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         return new VH(LayoutInflater.from(parent.getContext()).inflate(layout, parent, false));
