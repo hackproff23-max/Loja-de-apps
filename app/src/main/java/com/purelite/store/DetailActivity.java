@@ -94,7 +94,8 @@ public class DetailActivity extends AppCompatActivity {
         verStatus = findViewById(R.id.ver_status);
         verBox = findViewById(R.id.ver_box);
 
-        verTitle.setText("Versões para o seu Android " + Build.VERSION.RELEASE);
+        verTitle.setText("Versões para o seu Android " + Build.VERSION.RELEASE
+                + (Build.SUPPORTED_64_BIT_ABIS.length > 0 ? " (64 bits)" : " (32 bits)"));
 
         more.setOnClickListener(v -> {
             expanded = !expanded;

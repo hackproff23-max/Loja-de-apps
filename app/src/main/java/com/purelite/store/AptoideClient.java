@@ -128,10 +128,22 @@ public class AptoideClient {
             String pkg = o.optString("package");
             String name = o.optString("name");
             if (pkg.isEmpty() || name.isEmpty()) continue;
+            if (!compatible(o)) continue;
             out.add(new AppItem(name, https(o.optString("icon")), "/" + pkg, pkg));
         }
         return out;
     }
+
+    /** Esconde apps cuja versão atual exige Android mais novo, outra arquitetura ou é malware crítico. */
+    private static boolean compatible(JSONObject o) {
+        JSONObject f = o.optJSONObject("file");
+        if (f == null) return true;
+        JSONObject mal = f.optJSONObject("malware");
+        if (mal != null && "CRITICAL".equalsIgnoreCase(mal.optString("rank"))) return false;
+        VersionItem v = version(o);
+        return v == null || (Compat.sdkOk(v.minSdk) && Compat.abiOk(v.text));
+    }
+
 
     // ---------- detalhe ----------
     /** Retorna {descricao, imagemBanner}. */
