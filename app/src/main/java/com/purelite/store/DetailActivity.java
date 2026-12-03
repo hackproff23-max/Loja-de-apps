@@ -110,7 +110,7 @@ public class DetailActivity extends AppCompatActivity {
             String d = "Sem descrição disponível.";
             String img = "";
             try {
-                String[] r = LiteApksClient.detail(item);
+                String[] r = AptoideClient.detail(item);
                 if (!r[0].isEmpty()) d = r[0];
                 img = r[1];
             } catch (Exception ignored) {
@@ -125,7 +125,7 @@ public class DetailActivity extends AppCompatActivity {
         pool.execute(() -> {
             List<VersionItem> list = null;
             try {
-                list = LiteApksClient.versions(item);
+                list = AptoideClient.versions(item);
             } catch (Exception ignored) {
             }
             final List<VersionItem> res = list;
@@ -143,8 +143,7 @@ public class DetailActivity extends AppCompatActivity {
         }
         int incompatible = 0;
         for (VersionItem v : all) compatible.add(v); // exibe todas; incompatíveis ficam identificadas
-        verStatus.setText("Versões MOD e originais publicadas pelo próprio PlayMods. " +
-                "A versão original só aparece quando o site disponibiliza o download.");
+        verStatus.setText("Versão mais recente listada pela Aptoide. A instalação será confirmada pelo Android.");
         for (int i = 0; i < compatible.size(); i++) {
             final int idx = i;
             VersionItem v = compatible.get(i);
@@ -233,8 +232,8 @@ public class DetailActivity extends AppCompatActivity {
         pool.execute(() -> {
             String url = null;
             try {
-                url = want != null ? LiteApksClient.resolveDownload(want.href)
-                        : LiteApksClient.latestUrl(item);
+                url = want != null ? AptoideClient.resolveDownload(want.href)
+                        : AptoideClient.latestUrl(item);
             } catch (Exception ignored) {
             }
             final String fu = url;
@@ -259,7 +258,7 @@ public class DetailActivity extends AppCompatActivity {
             return;
         }
         if (!isApk(f)) {
-            dlStatus.setText("Este app vem em formato APKS/XAPK, que ainda não é suportado (etapa 2).");
+            dlStatus.setText("O arquivo retornado não é um APK simples compatível com o instalador do Android.");
             return;
         }
         if (Build.VERSION.SDK_INT >= 24) {
@@ -274,7 +273,7 @@ public class DetailActivity extends AppCompatActivity {
         }
         if (!Installer.install(this, f)) {
             pendingInstall = true;
-            dlStatus.setText("Permita instalar apps do PureLite e volte para continuar.");
+            dlStatus.setText("Permita que Loja de Apps instale aplicativos e volte para continuar.");
         }
     }
 
