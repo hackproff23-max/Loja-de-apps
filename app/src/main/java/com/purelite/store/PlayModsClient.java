@@ -306,22 +306,38 @@ public final class PlayModsClient {
     }
 
     private static String downloadTarget(Document d, String base) {
-        for (Element e : d.select("a[href],button[data-href],button[data-url],button[onclick],[data-download-url],[onclick]")) {
-            String href = e.hasAttr("href") ? e.attr("href") : "";
-            if (href.isEmpty()) href = e.attr("data-download-url");
-            if (href.isEmpty()) href = e.attr("data-href");
-            if (href.isEmpty()) href = e.attr("data-url");
+        // Links de APK podem estar em atributos data-* ou no nome do arquivo,
+        // sem a palavra "download" no texto visível.
+        for (Element el : d.select("a[href], [data-download-url], [data-href], [data-url], [data-link], [data-file], button[onclick]")) {
+            String href = el.hasAttr("href") ? el.attr("href") : "";
+            for (String attr : new String[]{"data-download-url","data-href","data-url","data-link","data-file"}) {
+                if (href.isEmpty() && el.hasAttr(attr)) href = el.attr(attr);
+            }
             if (href.isEmpty()) {
                 java.util.regex.Matcher m = java.util.regex.Pattern
-                        .compile("(?i)(?:location\\.href|window\\.open)\\s*\\(?\\s*['\\\"]([^'\\\"]+)").matcher(e.attr("onclick"));
+                        .compile("(?i)(?:location(?:\\.href)?|window\\.open|downloadUrl|download_url)\\s*(?:=|\\()\\s*['\\\"]([^'\\\"]+)").matcher(el.attr("onclick"));
                 if (m.find()) href = m.group(1);
             }
-            String label = (clean(e.text()) + " " + e.attr("aria-label") + " "
-                    + e.attr("title") + " " + href).toLowerCase(Locale.ROOT);
-            if (!label.contains("download") && !label.contains("baixar")
-                    && !label.contains(".apk") && !label.contains(".xapk")) continue;
             String candidate = normalizeUrl(href, base);
-            if (https(candidate)) return candidate;
+            String low = candidate.toLowerCase(Locale.ROOT);
+            String label = (clean(el.text()) + " " + el.attr("aria-label") + " " + el.attr("title")).toLowerCase(Locale.ROOT);
+            if (https(candidate) && (low.matches(".*\\\\.(apk|xapk)(\\\\?.*)?$")
+                    || label.contains(".apk") || label.contains(".xapk")
+                    || label.contains("download file") || label.contains("baixar arquivo"))) return candidate;
+        }
+
+        // URL assinada frequentemente fica dentro de JSON/JavaScript.
+        for (Element script : d.select("script")) {
+            String body = (script.data().isEmpty() ? script.html() : script.data())
+                    .replace("\\\\/", "/").replace("&amp;", "&");
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                    "(?i)(?:downloadUrl|download_url|fileUrl|file_url|apkUrl|apk_url|href)\\s*[:=]\\s*['\\\"]([^'\\\"]+)").matcher(body);
+            while (m.find()) {
+                String candidate = normalizeUrl(m.group(1), base);
+                String low = candidate.toLowerCase(Locale.ROOT);
+                if (https(candidate) && (low.matches(".*\\\\.(apk|xapk)(\\\\?.*)?$")
+                        || low.contains("download") || low.contains("file"))) return candidate;
+            }
         }
         return scriptDownload(d, base);
     }
