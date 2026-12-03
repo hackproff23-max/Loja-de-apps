@@ -170,9 +170,17 @@ public class DetailActivity extends AppCompatActivity {
                 && Compat.sdkOk(compatible.get(i).minSdk) && Compat.abiOk(compatible.get(i).text)) { firstMod=i; break; }
         if (firstMod >= 0) select(firstMod);
         else {
-            chosen = null;
-            install.setText("ESCOLHA UMA VERSÃO MOD");
-            install.setEnabled(false);
+            int firstCompatible = -1;
+            for (int i = 0; i < compatible.size(); i++) {
+                VersionItem v = compatible.get(i);
+                if (Compat.sdkOk(v.minSdk) && Compat.abiOk(v.text)) { firstCompatible = i; break; }
+            }
+            if (firstCompatible >= 0) select(firstCompatible);
+            else {
+                chosen = null;
+                install.setText("NENHUMA VERSÃO COMPATÍVEL");
+                install.setEnabled(false);
+            }
         }
     }
 
