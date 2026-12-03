@@ -26,6 +26,8 @@ public class Installer {
                 Uri.parse(url));
         r.setTitle(title);
         r.addRequestHeader("User-Agent", PlayModsClient.UA);
+        r.addRequestHeader("Referer", "https://www.playmods.io/");
+        r.addRequestHeader("Accept", "application/vnd.android.package-archive,application/octet-stream,*/*");
         r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
         r.setDestinationInExternalFilesDir(c, Environment.DIRECTORY_DOWNLOADS, pkg + ".apk");
         DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);

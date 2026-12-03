@@ -230,37 +230,123 @@ public final class PlayModsClient {
         if(v.startsWith("9"))return 28;if(v.startsWith("8"))return 26;if(v.startsWith("7"))return 24;
         if(v.startsWith("6"))return 23;if(v.startsWith("5"))return 21;return -1;
     }
-    public static java.util.List<VersionItem> versions(AppItem item)throws IOException{
-        if(!catalogUrl(item.path))throw new IOException("Página do PlayMods inválida");
-        Document d=page(item.path);java.util.List<VersionItem> out=new ArrayList<>();
-        for(Element a:d.select("a[href]")){
-            String label=clean(a.text()).toLowerCase(Locale.ROOT);if(!label.contains("download"))continue;
-            String href=abs(a,"href");if(!href.startsWith("https://"))continue;
-            Element p=a.parent();String context=clean(p==null?a.text():p.text());
-            if(context.length()<12&&p!=null&&p.parent()!=null)context=clean(p.parent().text());
-            String version=context.length()>90?context.substring(0,90):context;
-            out.add(new VersionItem(version.isEmpty()?"Versão disponível":version,href,sdkFrom(context),context));
-        }
-        return out;
+    private static boolean https(String url) {
+        try { return "https".equalsIgnoreCase(new URL(url).getProtocol()); }
+        catch (Exception e) { return false; }
     }
-    private static boolean https(String url){try{return "https".equalsIgnoreCase(new URL(url).getProtocol());}catch(Exception e){return false;}}
-    private static String downloadTarget(Document d){
-        for(Element a:d.select("a[href]")){
-            String href=abs(a,"href");
-            if(clean(a.text()).toLowerCase(Locale.ROOT).contains("download")&&https(href))return href;
+
+    private static String normalizeUrl(String raw, String base) {
+        if (raw == null) return "";
+        String value = raw.trim().replace("&amp;", "&").replace("\\/", "/");
+        if (value.startsWith("//")) value = "https:" + value;
+        try {
+            java.net.URI b = new java.net.URI(base);
+            java.net.URI u = b.resolve(value);
+            return u.toString();
+        } catch (Exception e) { return value; }
+    }
+
+    private static String scriptDownload(Document d, String base) {
+        for (Element script : d.select("script")) {
+            String body = script.data();
+            if (body == null || body.isEmpty()) body = script.html();
+            body = body.replace("\\/", "/");
+            int from = 0;
+            while ((from = body.indexOf("http", from)) >= 0) {
+                int end = from;
+                while (end < body.length()) {
+                    char ch = body.charAt(end);
+                    if (Character.isWhitespace(ch) || ch == '"' || ch == '\'' || ch == '<' || ch == '>') break;
+                    end++;
+                }
+                String candidate = normalizeUrl(body.substring(from, end), base);
+                String low = candidate.toLowerCase(Locale.ROOT);
+                if (https(candidate) && (low.contains("download")
+                        || low.matches(".*\\.(apk|xapk)(\\?.*)?$"))) return candidate;
+                from = Math.max(end, from + 4);
+            }
         }
         return "";
     }
-    public static String resolveDownload(String href)throws IOException{
-        if(href==null||!https(href))return null;
-        if(href.toLowerCase(Locale.ROOT).matches(".*\\.(apk|xapk)(\\?.*)?$"))return href;
-        if(!catalogUrl(href))return href;
-        String target=downloadTarget(page(href));if(target.isEmpty())return null;
-        if(!catalogUrl(target))return target;
-        String finalTarget=downloadTarget(page(target));return finalTarget.isEmpty()?null:finalTarget;
+
+    private static String downloadTarget(Document d, String base) {
+        for (Element e : d.select("a[href],button[data-href],button[data-url],[data-download-url]")) {
+            String href = e.hasAttr("href") ? e.attr("href") : "";
+            if (href.isEmpty()) href = e.attr("data-download-url");
+            if (href.isEmpty()) href = e.attr("data-href");
+            if (href.isEmpty()) href = e.attr("data-url");
+            if (href.isEmpty()) {
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("(?i)(?:location\\.href|window\\.open)\\s*\\(?\\s*['\\\"]([^'\\\"]+)").matcher(e.attr("onclick"));
+                if (m.find()) href = m.group(1);
+            }
+            String label = (clean(e.text()) + " " + e.attr("aria-label") + " "
+                    + e.attr("title") + " " + href).toLowerCase(Locale.ROOT);
+            if (!label.contains("download") && !label.contains("baixar")
+                    && !label.contains(".apk") && !label.contains(".xapk")) continue;
+            String candidate = normalizeUrl(href, base);
+            if (https(candidate)) return candidate;
+        }
+        return scriptDownload(d, base);
     }
-    public static String latestUrl(AppItem item)throws IOException{
-        java.util.List<VersionItem> versions=versions(item);
-        return versions.isEmpty()?null:resolveDownload(versions.get(0).href);
+
+    public static java.util.List<VersionItem> versions(AppItem item) throws IOException {
+        if (!catalogUrl(item.path)) throw new IOException("Página do PlayMods inválida");
+        Document d = page(item.path);
+        java.util.List<VersionItem> out = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (Element a : d.select("a[href], [data-download-url], [data-href], [data-url]")) {
+            String href = a.hasAttr("href") ? a.attr("href") : a.attr("data-download-url");
+            if (href.isEmpty()) href = a.attr("data-href");
+            if (href.isEmpty()) href = a.attr("data-url");
+            String label = clean(a.text() + " " + a.attr("aria-label") + " " + a.attr("title")).toLowerCase(Locale.ROOT);
+            String candidate = normalizeUrl(href, item.path);
+            String low = candidate.toLowerCase(Locale.ROOT);
+            boolean downloadLink = label.contains("download") || label.contains("baixar")
+                    || low.contains("download") || low.matches(".*\\\\.(apk|xapk)(\\\\?.*)?$");
+            if (!downloadLink || !https(candidate) || !seen.add(candidate)) continue;
+            Element p = a.parent();
+            String context = clean(p == null ? a.text() : p.text());
+            if (context.length() < 12 && p != null && p.parent() != null) context = clean(p.parent().text());
+            String version = context.length() > 100 ? context.substring(0, 100) : context;
+            out.add(new VersionItem(version.isEmpty() ? "Versão disponível" : version,
+                    candidate, sdkFrom(context), context));
+        }
+        if (out.isEmpty()) {
+            // Algumas páginas montam o botão via JavaScript; deixa a própria página como alvo
+            // para o resolvedor procurar a URL assinada no HTML e nos scripts.
+            out.add(new VersionItem("Versão mais recente", item.path, -1, ""));
+        }
+        return out;
     }
+
+    public static String resolveDownload(String href) throws IOException {
+        if (href == null || !https(href)) return null;
+        String low = href.toLowerCase(Locale.ROOT);
+        if (low.matches(".*\\\\.(apk|xapk)(\\\\?.*)?$")) return href;
+
+        Document d = page(href);
+        String target = downloadTarget(d, href);
+        if (target.isEmpty()) return null;
+        String targetLow = target.toLowerCase(Locale.ROOT);
+        if (targetLow.matches(".*\\\\.(apk|xapk)(\\\\?.*)?$")) return target;
+        if (targetLow.contains("/download")) return target;
+
+        // O PlayMods pode interpor uma página de confirmação antes do endereço temporário.
+        if (catalogUrl(target) || targetLow.contains("/download") || targetLow.contains("download=")) {
+            try {
+                Document next = page(target);
+                String finalTarget = downloadTarget(next, target);
+                if (!finalTarget.isEmpty()) return finalTarget;
+            } catch (Exception ignored) { }
+        }
+        return target;
+    }
+
+    public static String latestUrl(AppItem item) throws IOException {
+        java.util.List<VersionItem> list = versions(item);
+        if (list.isEmpty()) return null;
+        return resolveDownload(list.get(0).href);
+    }
+
 }
