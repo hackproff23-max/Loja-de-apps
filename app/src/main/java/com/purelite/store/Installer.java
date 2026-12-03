@@ -19,11 +19,11 @@ public class Installer {
         return new File(c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), pkg + ".apk");
     }
 
-    public static long download(Context c, String pkg, String title) {
+    public static long download(Context c, String pkg, String title, String url) {
         File f = fileFor(c, pkg);
         if (f.exists()) f.delete();
         DownloadManager.Request r = new DownloadManager.Request(
-                Uri.parse("https://d.apkpure.com/b/APK/" + pkg + "?version=latest"));
+                Uri.parse(url));
         r.setTitle(title);
         r.addRequestHeader("User-Agent", ApkPureClient.UA);
         r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);

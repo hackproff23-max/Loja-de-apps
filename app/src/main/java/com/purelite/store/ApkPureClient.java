@@ -45,6 +45,42 @@ public class ApkPureClient {
         return new String[]{desc, img};
     }
 
+    /** Lista de versões do app (mais novas primeiro, como o site mostra). */
+    public static List<VersionItem> versions(AppItem item) throws IOException {
+        Document d = get(BASE + item.path + "/versions");
+        List<VersionItem> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        java.util.regex.Pattern ver = java.util.regex.Pattern.compile("\\d+(?:\\.\\d+)+");
+        for (Element a : d.select("a[href*=\"/" + item.pkg + "/\"]")) {
+            String href = a.absUrl("href");
+            int q = href.indexOf('?');
+            if (q >= 0) href = href.substring(0, q);
+            if (href.isEmpty() || !seen.add(href)) continue;
+            String path = href.replace(BASE, "");
+            String[] seg = path.startsWith("/") ? path.substring(1).split("/") : new String[0];
+            if (seg.length < 3) continue;
+            Element box = a.closest("li");
+            if (box == null) box = a.parent();
+            String text = box == null ? a.text() : box.text();
+            java.util.regex.Matcher m = ver.matcher(a.text());
+            if (!m.find()) m = ver.matcher(text);
+            if (!m.find(0)) continue;
+            out.add(new VersionItem(m.group(), href, Compat.sdkFromText(text), text));
+            if (out.size() >= 40) break;
+        }
+        return out;
+    }
+
+    /** Acha o link de download APK na página de uma versão (null se só houver XAPK). */
+    public static String resolveDownload(String versionHref) throws IOException {
+        Document d = get(versionHref);
+        for (Element a : d.select("a[href]")) {
+            String h = a.absUrl("href");
+            if ((h.contains("d.apkpure.com") || h.contains("/b/APK/")) && !h.contains("/b/XAPK/")) return h;
+        }
+        return null;
+    }
+
     private static String meta(Document d, String key) {
         Element e = d.selectFirst("meta[property=" + key + "]");
         if (e == null) e = d.selectFirst("meta[name=" + key + "]");
