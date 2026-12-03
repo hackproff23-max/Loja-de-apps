@@ -70,8 +70,9 @@ public final class LiteApksClient {
     private static boolean catalogUrl(String value) {
         try {
             URL u=new URL(value);String h=u.getHost().toLowerCase(Locale.ROOT),p=u.getPath().toLowerCase(Locale.ROOT);
-            return "https".equalsIgnoreCase(u.getProtocol())&&(h.equals("liteapks.com")||h.equals("liteapks.com"))
-                    &&p.matches(".*/(app|game)/[^/]+/?");
+            return "https".equalsIgnoreCase(u.getProtocol())
+                    && (h.equals("liteapks.com") || h.equals("www.liteapks.com"))
+                    && p.endsWith(".html") && p.length() > 6;
         }catch(Exception e){return false;}
     }
     private static String srcset(String value){
