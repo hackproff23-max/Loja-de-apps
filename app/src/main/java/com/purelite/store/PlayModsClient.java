@@ -23,10 +23,40 @@ public final class PlayModsClient {
     private static Document page(String url) throws IOException {
         CachedPage cached = PAGE_CACHE.get(url);
         if (cached != null && System.currentTimeMillis() - cached.time < CACHE_MS) return cached.doc;
-        Document doc = Jsoup.connect(url).userAgent(UA).header("Accept-Language","pt-BR,pt;q=0.9,en;q=0.8")
-                .referrer(HOME).timeout(TIMEOUT).followRedirects(true).ignoreHttpErrors(false).get();
-        PAGE_CACHE.put(url, new CachedPage(doc));
-        return doc;
+
+        IOException last = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                Document doc = Jsoup.connect(url)
+                        // Use a normal browser identity; some edge/CDN rules reject custom app UAs.
+                        .userAgent("Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+                        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
+                        .header("Accept-Language", "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7")
+                        .header("Cache-Control", "no-cache")
+                        .referrer(HOME)
+                        .timeout(15000)
+                        .followRedirects(true)
+                        .ignoreHttpErrors(true)
+                        .get();
+                int status = doc.connection().response().statusCode();
+                if (status == 403 || status == 429)
+                    throw new IOException("PlayMods recusou a conexão (HTTP " + status + "). Tente novamente mais tarde.");
+                if (status < 200 || status >= 400)
+                    throw new IOException("PlayMods respondeu HTTP " + status + ".");
+                PAGE_CACHE.put(url, new CachedPage(doc));
+                return doc;
+            } catch (IOException e) {
+                last = e;
+                if (attempt == 0 && !(e.getMessage() != null && e.getMessage().startsWith("PlayMods respondeu HTTP"))) {
+                    try { Thread.sleep(350); } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Carregamento interrompido.", interrupted);
+                    }
+                }
+            }
+        }
+        throw new IOException("Falha ao acessar PlayMods: " +
+                (last == null || last.getMessage() == null ? "erro de rede desconhecido" : last.getMessage()), last);
     }
     private static String clean(String s) { return s == null ? "" : s.replaceAll("\\s+", " ").trim(); }
     private static String abs(Element e, String attr) {
