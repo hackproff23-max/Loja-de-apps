@@ -270,7 +270,7 @@ public final class PlayModsClient {
     }
 
     private static String downloadTarget(Document d, String base) {
-        for (Element e : d.select("a[href],button[data-href],button[data-url],[data-download-url]")) {
+        for (Element e : d.select("a[href],button[data-href],button[data-url],button[onclick],[data-download-url],[onclick]")) {
             String href = e.hasAttr("href") ? e.attr("href") : "";
             if (href.isEmpty()) href = e.attr("data-download-url");
             if (href.isEmpty()) href = e.attr("data-href");
