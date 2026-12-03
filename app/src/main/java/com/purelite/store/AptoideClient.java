@@ -102,12 +102,18 @@ public class AptoideClient {
     }
 
     // ---------- listas ----------
+    /** Busca digitada pelo usuário: mostra tudo e avisa o que é incompatível. */
     public static List<AppItem> search(String q) throws IOException {
+        return search(q, false);
+    }
+
+    /** hideIncompat = true esconde o que não roda neste aparelho (usado nas fileiras da tela inicial). */
+    public static List<AppItem> search(String q, boolean hideIncompat) throws IOException {
         String e = URLEncoder.encode(q, "UTF-8");
         JSONArray a = firstList(
-                API + "apps/search/query=" + e + "/limit=30",
-                API + "apps/search?query=" + e + "&limit=30");
-        return items(a);
+                API + "apps/search/query=" + e + "/limit=60",
+                API + "apps/search?query=" + e + "&limit=60");
+        return items(a, hideIncompat);
     }
 
     public static List<AppItem> home(boolean games) throws IOException {
@@ -117,10 +123,10 @@ public class AptoideClient {
                 API + "listApps/sort=trending/limit=40",
                 API + "apps/search/query=" + term + "/limit=40",
                 API + "apps/search?query=" + term + "&limit=40");
-        return items(a);
+        return items(a, true);
     }
 
-    private static List<AppItem> items(JSONArray a) {
+    private static List<AppItem> items(JSONArray a, boolean hideIncompat) {
         List<AppItem> out = new ArrayList<>();
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
@@ -128,22 +134,29 @@ public class AptoideClient {
             String pkg = o.optString("package");
             String name = o.optString("name");
             if (pkg.isEmpty() || name.isEmpty()) continue;
-            if (!compatible(o)) continue;
-            out.add(new AppItem(name, https(o.optString("icon")), "/" + pkg, pkg));
+            if (isCritical(o)) continue;
+            String note = incompatNote(o);
+            if (hideIncompat && !note.isEmpty()) continue;
+            out.add(new AppItem(name, https(o.optString("icon")), "/" + pkg, pkg, note));
         }
         return out;
     }
 
-    /** Esconde apps cuja versão atual exige Android mais novo, outra arquitetura ou é malware crítico. */
-    private static boolean compatible(JSONObject o) {
+    private static boolean isCritical(JSONObject o) {
         JSONObject f = o.optJSONObject("file");
-        if (f == null) return true;
+        if (f == null) return false;
         JSONObject mal = f.optJSONObject("malware");
-        if (mal != null && "CRITICAL".equalsIgnoreCase(mal.optString("rank"))) return false;
-        VersionItem v = version(o);
-        return v == null || (Compat.sdkOk(v.minSdk) && Compat.abiOk(v.text));
+        return mal != null && "CRITICAL".equalsIgnoreCase(mal.optString("rank"));
     }
 
+    /** "" se a versão atual roda neste aparelho; senão o motivo. */
+    private static String incompatNote(JSONObject o) {
+        VersionItem v = version(o);
+        if (v == null) return "";
+        if (!Compat.sdkOk(v.minSdk)) return "Exige Android " + Compat.androidName(v.minSdk) + "+";
+        if (!Compat.abiOk(v.text)) return "Arquitetura incompatível com o seu aparelho";
+        return "";
+    }
 
     // ---------- detalhe ----------
     /** Retorna {descricao, imagemBanner}. */

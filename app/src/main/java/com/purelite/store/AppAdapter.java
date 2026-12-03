@@ -38,7 +38,11 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.VH> {
     public void onBindViewHolder(@NonNull VH h, int position) {
         final AppItem it = items.get(position);
         h.name.setText(it.name);
-        if (h.sub != null) h.sub.setText(it.pkg);
+        if (h.sub != null) {
+            boolean bad = !it.note.isEmpty();
+            h.sub.setText(bad ? it.note : it.pkg);
+            h.sub.setTextColor(android.graphics.Color.parseColor(bad ? "#C62828" : "#757575"));
+        }
         ImageLoader.load(h.itemView.getContext(), it.icon, h.icon);
         h.itemView.setOnClickListener(v -> {
             Context c = v.getContext();

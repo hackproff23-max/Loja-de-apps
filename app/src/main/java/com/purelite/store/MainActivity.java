@@ -134,7 +134,7 @@ public class MainActivity extends AppCompatActivity {
                 try {
                     List<AppItem> list = sec[1].isEmpty()
                             ? AptoideClient.home(g)
-                            : AptoideClient.search(sec[1]);
+                            : AptoideClient.search(sec[1], true);
                     if (!list.isEmpty()) {
                         added++;
                         final String title = sec[0];
