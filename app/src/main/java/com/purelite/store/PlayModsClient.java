@@ -331,52 +331,53 @@ public final class PlayModsClient {
         Document d = page(item.path);
         java.util.List<VersionItem> out = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
-        for (Element a : d.select("a[href], [data-download-url], [data-href], [data-url]")) {
+
+        // O histórico do PlayMods apresenta botões de download por versão.
+        // Classifica como OFICIAL somente quando a própria página identifica
+        // explicitamente a variante como Original/Official; não cria links externos.
+        for (Element a : d.select("a[href], [data-download-url], [data-href], [data-url], button[onclick]")) {
             String href = a.hasAttr("href") ? a.attr("href") : a.attr("data-download-url");
             if (href.isEmpty()) href = a.attr("data-href");
             if (href.isEmpty()) href = a.attr("data-url");
-            String label = clean(a.text() + " " + a.attr("aria-label") + " " + a.attr("title")).toLowerCase(Locale.ROOT);
+            if (href.isEmpty()) {
+                java.util.regex.Matcher js = java.util.regex.Pattern
+                        .compile("(?i)(?:location\\.href|window\\.open)\\s*\\(?\\s*['\\\"]([^'\\\"]+)")
+                        .matcher(a.attr("onclick"));
+                if (js.find()) href = js.group(1);
+            }
+            String label = clean(a.text() + " " + a.attr("aria-label") + " " + a.attr("title"));
+            String context = label;
+            Element parent = a;
+            for (int level = 0; level < 3 && parent.parent() != null; level++) {
+                parent = parent.parent();
+                String candidate = clean(parent.text());
+                if (candidate.length() > context.length() && candidate.length() < 500) context = candidate;
+            }
+            String lowLabel = label.toLowerCase(Locale.ROOT);
+            String lowContext = context.toLowerCase(Locale.ROOT);
             String candidate = normalizeUrl(href, item.path);
-            String low = candidate.toLowerCase(Locale.ROOT);
-            boolean downloadLink = label.contains("download") || label.contains("baixar")
-                    || low.contains("download") || low.matches(".*\\\\.(apk|xapk)(\\\\?.*)?$");
+            String lowUrl = candidate.toLowerCase(Locale.ROOT);
+            boolean downloadLink = lowLabel.contains("download") || lowLabel.contains("baixar")
+                    || lowContext.contains("download mod") || lowContext.contains("download original")
+                    || lowContext.contains("download official") || lowUrl.contains("download")
+                    || lowUrl.matches(".*\\\\.(apk|xapk)(\\\\?.*)?$");
             if (!downloadLink || !https(candidate) || !seen.add(candidate)) continue;
-            Element p = a.parent();
-            String context = clean(p == null ? a.text() : p.text());
-            if (context.length() < 12 && p != null && p.parent() != null) context = clean(p.parent().text());
-            String version = context.length() > 100 ? context.substring(0, 100) : context;
-            out.add(new VersionItem(version.isEmpty() ? "Versão disponível" : version,
-                    candidate, sdkFrom(context), context));
-        }
-        if (out.isEmpty()) {
-            // Algumas páginas montam o botão via JavaScript; deixa a página como alvo
-            // para o resolvedor procurar a URL assinada no HTML e nos scripts.
-            out.add(new VersionItem("MOD • versão mais recente disponível", item.path, -1, "", "MOD"));
+
+            boolean official = (lowLabel.matches("(?s).*\\\\b(original|official|oficial)\\\\b.*")
+                    || lowContext.matches("(?s).*\\\\b(original apk|official apk|oficial apk|original version|official version)\\\\b.*"))
+                    && !lowLabel.contains("mod") && !lowContext.contains("mod apk");
+            String version = context.length() > 140 ? context.substring(0, 140) : context;
+            String type = official ? "OFICIAL" : "MOD";
+            out.add(new VersionItem(version.isEmpty() ? (official ? "Versão original" : "Versão MOD") : version,
+                    candidate, sdkFrom(context), context, type));
         }
 
-        // A Google Play não oferece histórico público de APKs antigos. Incluímos a
-        // versão oficial atual como destino para a página oficial, sem inventar número.
-        try {
-            String q = URLEncoder.encode(item.name, "UTF-8");
-            Document store = Jsoup.connect("https://play.google.com/store/search?q=" + q + "&c=apps&hl=pt_BR&gl=BR")
-                    .userAgent("Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
-                    .header("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.8")
-                    .timeout(12000).followRedirects(true).get();
-            String wanted = normalize(item.name);
-            for (Element a : store.select("a[href*=/store/apps/details]")) {
-                String title = clean(a.text());
-                if (title.isEmpty()) title = clean(a.attr("aria-label"));
-                if (title.isEmpty()) title = clean(a.attr("title"));
-                String href = a.attr("href");
-                if (!normalize(title).equals(wanted)) continue;
-                java.util.regex.Matcher id = java.util.regex.Pattern.compile("[?&]id=([A-Za-z0-9_.]+)").matcher(href);
-                if (!id.find()) continue;
-                String official = "https://play.google.com/store/apps/details?id=" + id.group(1) + "&hl=pt_BR&gl=BR";
-                out.add(new VersionItem("OFICIAL • versão atual na Google Play", official, -1,
-                        "Instalação e atualização pela loja oficial do desenvolvedor.", "OFICIAL"));
-                break;
-            }
-        } catch (Exception ignored) { }
+        // Não inventa uma versão original se o PlayMods não publicar um botão/link
+        // explicitamente identificado como Original/Official nesta página.
+        if (out.isEmpty()) {
+            out.add(new VersionItem("MOD • versão mais recente (link será resolvido na página)",
+                    item.path, -1, "", "MOD"));
+        }
         return out;
     }
 
