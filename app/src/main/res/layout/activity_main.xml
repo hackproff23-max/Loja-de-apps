@@ -33,26 +33,6 @@
             android:orientation="horizontal">
 
             <LinearLayout
-                android:id="@+id/tab_uptodown"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="40dp"
-                    android:gravity="center"
-                    android:text="UPTODOWN"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="3dp"
-                    android:background="@color/green_dark" />
-            </LinearLayout>
-
-            <LinearLayout
                 android:id="@+id/tab_games"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"

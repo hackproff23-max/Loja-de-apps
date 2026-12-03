@@ -81,8 +81,6 @@ public class MainActivity extends AppCompatActivity {
         results = new AppAdapter(R.layout.item_row);
         rm.setAdapter(results);
 
-        findViewById(R.id.tab_uptodown).setOnClickListener(v ->
-                startActivity(new android.content.Intent(this, UptodownActivity.class)));
         findViewById(R.id.tab_games).setOnClickListener(v -> selectTab(true));
         findViewById(R.id.tab_apps).setOnClickListener(v -> selectTab(false));
 
