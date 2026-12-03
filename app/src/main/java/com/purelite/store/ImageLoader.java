@@ -41,8 +41,7 @@ public class ImageLoader {
                 if (bmp == null) {
                     c = (HttpURLConnection) new URL(url).openConnection();
                     c.setInstanceFollowRedirects(true);
-                    c.setRequestProperty("User-Agent", PlayModsClient.UA);
-                    c.setRequestProperty("Referer", "https://www.playmods.io/");
+                    c.setRequestProperty("User-Agent", "LojaDeApps/1.0 Android");
                     c.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
                     c.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.8");
                     c.setConnectTimeout(7000);
