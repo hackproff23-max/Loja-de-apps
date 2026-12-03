@@ -244,8 +244,6 @@ public final class PlayModsClient {
                 for(AppItem item:f.get())found.put(item.path,item);
             }catch(Exception ignored){}
         }
-        // Cancelar apenas as consultas que ainda não começaram após o prazo.
-        completed.shutdown();
         return new ArrayList<>(found.values());
     }
     public static String[] detail(AppItem item)throws IOException{
