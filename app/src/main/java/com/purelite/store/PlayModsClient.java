@@ -332,51 +332,20 @@ public final class PlayModsClient {
         java.util.List<VersionItem> out = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
 
-        // O histórico do PlayMods apresenta botões de download por versão.
-        // Classifica como OFICIAL somente quando a própria página identifica
-        // explicitamente a variante como Original/Official; não cria links externos.
-        for (Element a : d.select("a[href], [data-download-url], [data-href], [data-url], button[onclick]")) {
-            String href = a.hasAttr("href") ? a.attr("href") : a.attr("data-download-url");
-            if (href.isEmpty()) href = a.attr("data-href");
-            if (href.isEmpty()) href = a.attr("data-url");
-            if (href.isEmpty()) {
-                java.util.regex.Matcher js = java.util.regex.Pattern
-                        .compile("(?i)(?:location\\.href|window\\.open)\\s*\\(?\\s*['\\\"]([^'\\\"]+)")
-                        .matcher(a.attr("onclick"));
-                if (js.find()) href = js.group(1);
-            }
-            String label = clean(a.text() + " " + a.attr("aria-label") + " " + a.attr("title"));
-            String context = label;
-            Element parent = a;
-            for (int level = 0; level < 3 && parent.parent() != null; level++) {
-                parent = parent.parent();
-                String candidate = clean(parent.text());
-                if (candidate.length() > context.length() && candidate.length() < 500) context = candidate;
-            }
-            String lowLabel = label.toLowerCase(Locale.ROOT);
-            String lowContext = context.toLowerCase(Locale.ROOT);
-            String candidate = normalizeUrl(href, item.path);
-            String lowUrl = candidate.toLowerCase(Locale.ROOT);
-            boolean downloadLink = lowLabel.contains("download") || lowLabel.contains("baixar")
-                    || lowContext.contains("download mod") || lowContext.contains("download original")
-                    || lowContext.contains("download official") || lowUrl.contains("download")
-                    || lowUrl.matches(".*\\\\.(apk|xapk)(\\\\?.*)?$");
-            if (!downloadLink || !https(candidate) || !seen.add(candidate)) continue;
-
-            boolean official = (lowLabel.matches("(?s).*\\\\b(original|official|oficial)\\\\b.*")
-                    || lowContext.matches("(?s).*\\\\b(original apk|official apk|oficial apk|original version|official version)\\\\b.*"))
-                    && !lowLabel.contains("mod") && !lowContext.contains("mod apk");
-            String version = context.length() > 140 ? context.substring(0, 140) : context;
-            String type = official ? "OFICIAL" : "MOD";
-            out.add(new VersionItem(version.isEmpty() ? (official ? "Versão original" : "Versão MOD") : version,
-                    candidate, sdkFrom(context), context, type));
+        // O PlayMods usa uma página intermediária /download para cada build.
+        // Não transformar o bloco pai (que contém descrição inteira) em uma versão.
+        for (Element a : d.select("a[href*=/download]")) {
+            String href = abs(a, "href");
+            if (!https(href) || !seen.add(href)) continue;
+            String pageText = clean(d.text());
+            java.util.regex.Matcher ver = java.util.regex.Pattern.compile("(?i)\\bv?([0-9]+(?:\\.[0-9]+){1,4})\\b").matcher(pageText);
+            String version = ver.find() ? "v" + ver.group(1) : "Versão disponível";
+            java.util.regex.Matcher android = java.util.regex.Pattern.compile("(?i)Android\\s+(\\d+(?:\\.\\d+)?)\\s*\\+").matcher(pageText);
+            String requirement = android.find() ? " • Android " + android.group(1) + "+" : "";
+            out.add(new VersionItem("MOD • " + version + requirement, href, sdkFrom(pageText), pageText, "MOD"));
         }
-
-        // Não inventa uma versão original se o PlayMods não publicar um botão/link
-        // explicitamente identificado como Original/Official nesta página.
         if (out.isEmpty()) {
-            out.add(new VersionItem("MOD • versão mais recente (link será resolvido na página)",
-                    item.path, -1, "", "MOD"));
+            out.add(new VersionItem("MOD • abrir página de download", item.path + "/download", -1, "", "MOD"));
         }
         return out;
     }
