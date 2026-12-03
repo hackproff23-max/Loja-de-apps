@@ -160,8 +160,8 @@ public class MainActivity extends AppCompatActivity {
                             if (added.get() == 0) {
                                 String error = lastError.get();
                                 status.setText(error != null && !error.isEmpty()
-                                        ? "Não foi possível carregar. Verifique sua conexão."
-                                        : "Nada encontrado.");
+                                        ? "Falha ao carregar: " + error
+                                        : "Nenhum aplicativo encontrado nesta categoria.");
                                 status.setVisibility(View.VISIBLE);
                             }
                         }
@@ -218,7 +218,10 @@ public class MainActivity extends AppCompatActivity {
                 ui.post(() -> {
                     if (my != token) return;
                     loading.setVisibility(View.INVISIBLE);
-                    status.setText("Não foi possível carregar: " + e);
+                    String message = e.getMessage();
+                    status.setText(message == null || message.trim().isEmpty()
+                            ? "Falha ao carregar os resultados."
+                            : "Falha ao carregar: " + message);
                     status.setVisibility(View.VISIBLE);
                 });
             }
