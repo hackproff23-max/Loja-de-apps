@@ -122,8 +122,8 @@ public class MainActivity extends AppCompatActivity {
 
     private void selectTab(boolean g) {
         offlineOnly = false; ageFilter = ""; categoryFilter = "";
-        setupFilters();
         games = g;
+        setupFilters();
         tabGamesText.setTextColor(g ? Color.WHITE : Color.parseColor("#B7DDBC"));
         tabAppsText.setTextColor(g ? Color.parseColor("#B7DDBC") : Color.WHITE);
         tabGamesLine.setVisibility(g ? View.VISIBLE : View.INVISIBLE);
