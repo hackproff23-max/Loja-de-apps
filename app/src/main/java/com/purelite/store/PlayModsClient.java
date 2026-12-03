@@ -349,10 +349,34 @@ public final class PlayModsClient {
                     candidate, sdkFrom(context), context));
         }
         if (out.isEmpty()) {
-            // Algumas páginas montam o botão via JavaScript; deixa a própria página como alvo
+            // Algumas páginas montam o botão via JavaScript; deixa a página como alvo
             // para o resolvedor procurar a URL assinada no HTML e nos scripts.
-            out.add(new VersionItem("Versão mais recente", item.path, -1, ""));
+            out.add(new VersionItem("MOD • versão mais recente disponível", item.path, -1, "", "MOD"));
         }
+
+        // A Google Play não oferece histórico público de APKs antigos. Incluímos a
+        // versão oficial atual como destino para a página oficial, sem inventar número.
+        try {
+            String q = URLEncoder.encode(item.name, "UTF-8");
+            Document store = Jsoup.connect("https://play.google.com/store/search?q=" + q + "&c=apps&hl=pt_BR&gl=BR")
+                    .userAgent("Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
+                    .header("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.8")
+                    .timeout(12000).followRedirects(true).get();
+            String wanted = normalize(item.name);
+            for (Element a : store.select("a[href*=/store/apps/details]")) {
+                String title = clean(a.text());
+                if (title.isEmpty()) title = clean(a.attr("aria-label"));
+                if (title.isEmpty()) title = clean(a.attr("title"));
+                String href = a.attr("href");
+                if (!normalize(title).equals(wanted)) continue;
+                java.util.regex.Matcher id = java.util.regex.Pattern.compile("[?&]id=([A-Za-z0-9_.]+)").matcher(href);
+                if (!id.find()) continue;
+                String official = "https://play.google.com/store/apps/details?id=" + id.group(1) + "&hl=pt_BR&gl=BR";
+                out.add(new VersionItem("OFICIAL • versão atual na Google Play", official, -1,
+                        "Instalação e atualização pela loja oficial do desenvolvedor.", "OFICIAL"));
+                break;
+            }
+        } catch (Exception ignored) { }
         return out;
     }
 
