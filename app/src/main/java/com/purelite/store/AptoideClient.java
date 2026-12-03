@@ -70,7 +70,7 @@ public final class AptoideClient {
             String version = file.optString("vername", "");
             String note = "Versão " + (version.isEmpty() ? "atual" : version)
                     + " • Loja: " + storeName + " • Segurança: " + trust;
-            out.add(new AppItem(name, icon, apk, pkg, note));
+            out.add(new AppItem(name, icon, apk, pkg, note, version, file.optLong("vercode", -1)));
         }
         return out;
     }
