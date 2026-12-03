@@ -87,6 +87,7 @@ public class MainActivity extends AppCompatActivity {
         loadMore = findViewById(R.id.load_more);
         loadMore.setOnClickListener(v -> loadMoreResults());
 
+        findViewById(R.id.updates).setOnClickListener(v -> startActivity(new android.content.Intent(this, UpdatesActivity.class)));
         findViewById(R.id.tab_games).setOnClickListener(v -> selectTab(true));
         findViewById(R.id.tab_apps).setOnClickListener(v -> selectTab(false));
 
