@@ -48,7 +48,7 @@ public class MainActivity extends AppCompatActivity {
             {"Personalização", "launcher"},
     };
 
-    private final ExecutorService pool = Executors.newSingleThreadExecutor();
+    private final ExecutorService pool = Executors.newFixedThreadPool(4);
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private AppAdapter results;
@@ -126,40 +126,49 @@ public class MainActivity extends AppCompatActivity {
         loading.setVisibility(View.VISIBLE);
         final String[][] plan = games ? GAMES : APPS;
         final boolean g = games;
-        pool.execute(() -> {
-            int added = 0;
-            Exception last = null;
-            for (String[] sec : plan) {
-                if (my != token) return;
+        final java.util.concurrent.atomic.AtomicInteger pending =
+                new java.util.concurrent.atomic.AtomicInteger(plan.length);
+        final java.util.concurrent.atomic.AtomicInteger added =
+                new java.util.concurrent.atomic.AtomicInteger(0);
+        final java.util.concurrent.atomic.AtomicReference<String> lastError =
+                new java.util.concurrent.atomic.AtomicReference<>(null);
+
+        // Cada categoria carrega em paralelo. A primeira fileira aparece sem esperar as demais.
+        for (String[] sec : plan) {
+            final String title = sec[0];
+            final String query = sec[1];
+            pool.execute(() -> {
                 try {
-                    List<AppItem> list = sec[1].isEmpty()
+                    List<AppItem> list = query.isEmpty()
                             ? PlayModsClient.home(g)
-                            : PlayModsClient.search(sec[1], true);
+                            : PlayModsClient.search(query, true);
                     if (!list.isEmpty()) {
-                        added++;
-                        final String title = sec[0];
-                        final List<AppItem> fl = list;
                         ui.post(() -> {
-                            if (my == token) addSection(title, fl);
+                            if (my == token) {
+                                addSection(title, list);
+                                added.incrementAndGet();
+                            }
                         });
                     }
                 } catch (Exception e) {
-                    last = e;
-                }
-            }
-            final int total = added;
-            final Exception err = last;
-            ui.post(() -> {
-                if (my != token) return;
-                loading.setVisibility(View.INVISIBLE);
-                if (total == 0) {
-                    status.setText(err != null
-                            ? "Não foi possível carregar: " + err
-                            : "Nada encontrado.");
-                    status.setVisibility(View.VISIBLE);
+                    lastError.set(e.getMessage());
+                } finally {
+                    ui.post(() -> {
+                        if (my != token) return;
+                        if (pending.decrementAndGet() == 0) {
+                            loading.setVisibility(View.INVISIBLE);
+                            if (added.get() == 0) {
+                                String error = lastError.get();
+                                status.setText(error != null && !error.isEmpty()
+                                        ? "Não foi possível carregar. Verifique sua conexão."
+                                        : "Nada encontrado.");
+                                status.setVisibility(View.VISIBLE);
+                            }
+                        }
+                    });
                 }
             });
-        });
+        }
     }
 
     private void addSection(String title, List<AppItem> list) {

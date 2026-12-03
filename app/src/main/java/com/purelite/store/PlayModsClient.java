@@ -13,13 +13,20 @@ import java.util.concurrent.*;
 public final class PlayModsClient {
     public static final String HOME = "https://www.playmods.io/";
     public static final String UA = "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36 PureLite/9.0";
-    private static final int TIMEOUT = 9000;
+    private static final int TIMEOUT = 5500;
+    private static final long CACHE_MS = 3 * 60 * 1000L;
+    private static final Map<String, CachedPage> PAGE_CACHE = new ConcurrentHashMap<>();
+    private static final class CachedPage { final Document doc; final long time; CachedPage(Document d) { doc=d; time=System.currentTimeMillis(); } }
     private static final ExecutorService SEARCH_POOL = Executors.newFixedThreadPool(4);
     private PlayModsClient() {}
 
     private static Document page(String url) throws IOException {
-        return Jsoup.connect(url).userAgent(UA).header("Accept-Language","pt-BR,pt;q=0.9,en;q=0.8")
+        CachedPage cached = PAGE_CACHE.get(url);
+        if (cached != null && System.currentTimeMillis() - cached.time < CACHE_MS) return cached.doc;
+        Document doc = Jsoup.connect(url).userAgent(UA).header("Accept-Language","pt-BR,pt;q=0.9,en;q=0.8")
                 .referrer(HOME).timeout(TIMEOUT).followRedirects(true).ignoreHttpErrors(false).get();
+        PAGE_CACHE.put(url, new CachedPage(doc));
+        return doc;
     }
     private static String clean(String s) { return s == null ? "" : s.replaceAll("\\s+", " ").trim(); }
     private static String abs(Element e, String attr) {
@@ -178,7 +185,7 @@ public final class PlayModsClient {
             if(!category.isEmpty())return parseCards(page(HOME+category));
         }
         String q=URLEncoder.encode(query,"UTF-8");
-        for(String url:new String[]{HOME+"search?q="+q,HOME+"search?query="+q,HOME+"search/"+q,HOME+"?s="+q}){
+        for(String url:new String[]{HOME+"search?q="+q,HOME+"search?query="+q}){
             try{
                 java.util.List<AppItem> result=filter(parseCards(page(url)),query);
                 if(!result.isEmpty())return result;
@@ -186,12 +193,12 @@ public final class PlayModsClient {
         }
         CompletionService<java.util.List<AppItem>> completed=new ExecutorCompletionService<>(SEARCH_POOL);
         int jobs=0;
-        for(String section:new String[]{"games","apps"})for(int p=1;p<=8;p++){
+        for(String section:new String[]{"games","apps"})for(int p=1;p<=2;p++){
             final String url=HOME+section+(p==1?"":"/"+p);
             completed.submit(()->filter(parseCards(page(url)),query));jobs++;
         }
         Map<String,AppItem> found=new LinkedHashMap<>();
-        long deadline=System.currentTimeMillis()+30000L;
+        long deadline=System.currentTimeMillis()+10000L;
         for(int i=0;i<jobs;i++){
             long left=deadline-System.currentTimeMillis();if(left<=0)break;
             try{

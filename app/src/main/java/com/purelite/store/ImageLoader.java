@@ -45,8 +45,8 @@ public class ImageLoader {
                     c.setRequestProperty("Referer", "https://www.playmods.io/");
                     c.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
                     c.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.8");
-                    c.setConnectTimeout(12000);
-                    c.setReadTimeout(12000);
+                    c.setConnectTimeout(7000);
+                    c.setReadTimeout(7000);
                     c.connect();
                     String type = c.getContentType();
                     if (c.getResponseCode() == HttpURLConnection.HTTP_OK
@@ -57,8 +57,16 @@ public class ImageLoader {
                             while ((n = in.read(buffer)) != -1) data.write(buffer, 0, n);
                         }
                         byte[] bytes = data.toByteArray();
-                        bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-                        if (bmp != null) try (FileOutputStream out = new FileOutputStream(f)) { out.write(bytes); }
+                        if (bytes.length <= 4 * 1024 * 1024) {
+                            BitmapFactory.Options bounds = new BitmapFactory.Options();
+                            bounds.inJustDecodeBounds = true;
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+                            BitmapFactory.Options options = new BitmapFactory.Options();
+                            options.inSampleSize = 1;
+                            while (bounds.outWidth / options.inSampleSize > 256 || bounds.outHeight / options.inSampleSize > 256) options.inSampleSize *= 2;
+                            bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+                            if (bmp != null) try (FileOutputStream out = new FileOutputStream(f)) { out.write(bytes); }
+                        }
                     }
                 }
             } catch (Exception ignored) {
