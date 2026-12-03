@@ -25,8 +25,7 @@ public class Installer {
         DownloadManager.Request r = new DownloadManager.Request(
                 Uri.parse(url));
         r.setTitle(title);
-        r.addRequestHeader("User-Agent", PlayModsClient.UA);
-        r.addRequestHeader("Referer", "https://www.playmods.io/");
+        r.addRequestHeader("User-Agent", "LojaDeApps/1.0 Android");
         r.addRequestHeader("Accept", "application/vnd.android.package-archive,application/octet-stream,*/*");
         r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
         r.setDestinationInExternalFilesDir(c, Environment.DIRECTORY_DOWNLOADS, pkg + ".apk");
