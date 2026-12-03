@@ -79,7 +79,8 @@ public class DetailActivity extends AppCompatActivity {
                 getIntent().getStringExtra("name"),
                 getIntent().getStringExtra("icon"),
                 getIntent().getStringExtra("path"),
-                getIntent().getStringExtra("pkg"));
+                getIntent().getStringExtra("pkg"),
+                getIntent().getStringExtra("note"));
 
         ((TextView) findViewById(R.id.name)).setText(item.name);
         ((TextView) findViewById(R.id.pkg)).setText(item.pkg);
