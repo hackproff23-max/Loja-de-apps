@@ -7,7 +7,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.LruCache;
 import android.widget.ImageView;
-
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -16,49 +16,59 @@ import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Carregador de imagens simples: cache em memória + disco. */
 public class ImageLoader {
     private static final LruCache<String, Bitmap> MEM = new LruCache<>(40);
-    private static final ExecutorService POOL = Executors.newFixedThreadPool(3);
+    private static final ExecutorService POOL = Executors.newFixedThreadPool(4);
     private static final Handler UI = new Handler(Looper.getMainLooper());
 
     public static void load(Context ctx, String url, ImageView view) {
         view.setTag(url);
         view.setImageDrawable(null);
-        if (url == null || url.isEmpty()) return;
+        if (url == null || url.trim().isEmpty()) return;
         Bitmap hit = MEM.get(url);
-        if (hit != null) {
-            view.setImageBitmap(hit);
-            return;
-        }
+        if (hit != null) { view.setImageBitmap(hit); return; }
         final File dir = new File(ctx.getCacheDir(), "img");
         POOL.execute(() -> {
             Bitmap bmp = null;
+            HttpURLConnection c = null;
             try {
                 dir.mkdirs();
-                File f = new File(dir, Integer.toHexString(url.hashCode()));
-                if (!f.exists()) {
-                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                File f = new File(dir, Integer.toHexString(url.hashCode()) + ".img");
+                if (f.exists() && f.length() > 128) {
+                    bmp = BitmapFactory.decodeFile(f.getAbsolutePath());
+                    if (bmp == null) f.delete();
+                }
+                if (bmp == null) {
+                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setInstanceFollowRedirects(true);
                     c.setRequestProperty("User-Agent", PlayModsClient.UA);
-                    c.setConnectTimeout(10000);
-                    c.setReadTimeout(10000);
-                    try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(f)) {
-                        byte[] buf = new byte[8192];
-                        int n;
-                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    c.setRequestProperty("Referer", "https://www.playmods.io/");
+                    c.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
+                    c.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.8");
+                    c.setConnectTimeout(12000);
+                    c.setReadTimeout(12000);
+                    c.connect();
+                    String type = c.getContentType();
+                    if (c.getResponseCode() == HttpURLConnection.HTTP_OK
+                            && type != null && type.toLowerCase().startsWith("image/")) {
+                        ByteArrayOutputStream data = new ByteArrayOutputStream();
+                        try (InputStream in = c.getInputStream()) {
+                            byte[] buffer = new byte[8192]; int n;
+                            while ((n = in.read(buffer)) != -1) data.write(buffer, 0, n);
+                        }
+                        byte[] bytes = data.toByteArray();
+                        bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                        if (bmp != null) try (FileOutputStream out = new FileOutputStream(f)) { out.write(bytes); }
                     }
                 }
-                BitmapFactory.Options o = new BitmapFactory.Options();
-                o.inSampleSize = 2;
-                bmp = BitmapFactory.decodeFile(f.getAbsolutePath(), o);
             } catch (Exception ignored) {
+            } finally {
+                if (c != null) c.disconnect();
             }
             final Bitmap result = bmp;
             if (result != null) {
                 MEM.put(url, result);
-                UI.post(() -> {
-                    if (url.equals(view.getTag())) view.setImageBitmap(result);
-                });
+                UI.post(() -> { if (url.equals(view.getTag())) view.setImageBitmap(result); });
             }
         });
     }
