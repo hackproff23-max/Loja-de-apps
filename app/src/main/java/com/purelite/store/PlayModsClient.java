@@ -27,7 +27,7 @@ public final class PlayModsClient {
         IOException last = null;
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
-                Document doc = Jsoup.connect(url)
+                org.jsoup.Connection.Response response = Jsoup.connect(url)
                         // Use a normal browser identity; some edge/CDN rules reject custom app UAs.
                         .userAgent("Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
                         .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
@@ -37,8 +37,9 @@ public final class PlayModsClient {
                         .timeout(15000)
                         .followRedirects(true)
                         .ignoreHttpErrors(true)
-                        .get();
-                int status = doc.connection().response().statusCode();
+                        .execute();
+                int status = response.statusCode();
+                Document doc = response.parse();
                 if (status == 403 || status == 429)
                     throw new IOException("PlayMods recusou a conexão (HTTP " + status + "). Tente novamente mais tarde.");
                 if (status < 200 || status >= 400)
