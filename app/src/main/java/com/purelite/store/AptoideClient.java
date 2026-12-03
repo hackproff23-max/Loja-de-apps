@@ -1,6 +1,5 @@
 package com.purelite.store;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -11,22 +10,13 @@ import java.net.URLEncoder;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /** Cliente nativo da API Web Services v7 da Aptoide. */
 public final class AptoideClient {
     private static final String API = "https://ws75.aptoide.com/api/7/";
     private static final int TIMEOUT = 10000;
     private static final int PAGE_SIZE = 50;
-    private static final Map<String, Cache> CACHE = new LinkedHashMap<String, Cache>(32, .75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, Cache> e) { return size() > 80; }
-    };
-    private static final class Cache {
-        final List<AppItem> items; final long time;
-        Cache(List<AppItem> v) { items = v; time = System.currentTimeMillis(); }
-    }
 
     private AptoideClient() {}
 
@@ -35,21 +25,6 @@ public final class AptoideClient {
     }
 
     private static JSONObject request(String endpoint, String query, int offset) throws Exception {
-        String key = endpoint + "|" + query + "|" + offset;
-        synchronized (CACHE) {
-            Cache c = CACHE.get(key);
-            if (c != null && System.currentTimeMillis() - c.time < 180000) {
-                JSONObject cached = new JSONObject();
-                JSONArray arr = new JSONArray();
-                for (AppItem a : c.items) {
-                    JSONObject o = new JSONObject();
-                    o.put("name", a.name); o.put("icon", a.icon); o.put("path", a.path);
-                    o.put("package", a.pkg); o.put("note", a.note); arr.put(o);
-                }
-                cached.put("datalist", new JSONObject().put("list", arr).put("count", arr.length()));
-                return cached;
-            }
-        }
         String url = API + endpoint + "/query=" + enc(query)
                 + "/limit=" + PAGE_SIZE + "/offset=" + offset
                 + "/mature=false/language=pt_BR";
@@ -108,7 +83,6 @@ public final class AptoideClient {
         if (query == null || query.trim().length() < 2) return new ArrayList<>();
         JSONObject json = request("apps/search", query.trim(), 0);
         List<AppItem> items = parse(json);
-        synchronized (CACHE) { CACHE.put("apps/search|" + query.trim() + "|0", new Cache(items)); }
         return items;
     }
 
