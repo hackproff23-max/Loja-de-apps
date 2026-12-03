@@ -27,12 +27,11 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.VH> {
         final AppItem it = items.get(position);
         h.name.setText(it.name);
         if (h.sub != null) {
-            boolean warning = !it.note.isEmpty();
-            boolean syntheticId = it.pkg == null || it.pkg.isEmpty() || it.pkg.startsWith("playmods_");
-            h.sub.setVisibility(warning || !syntheticId ? View.VISIBLE : View.GONE);
-            if (warning || !syntheticId) {
-                h.sub.setText(warning ? it.note : it.pkg);
-                h.sub.setTextColor(android.graphics.Color.parseColor(warning ? "#C62828" : "#757575"));
+            boolean hasPackage = it.pkg != null && !it.pkg.isEmpty();
+            h.sub.setVisibility(hasPackage ? View.VISIBLE : View.GONE);
+            if (hasPackage) {
+                h.sub.setText(it.pkg);
+                h.sub.setTextColor(android.graphics.Color.parseColor("#757575"));
             }
         }
         ImageLoader.load(h.itemView.getContext(), it.icon, h.icon);
