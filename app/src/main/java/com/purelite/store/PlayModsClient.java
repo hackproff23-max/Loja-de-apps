@@ -222,23 +222,30 @@ public final class PlayModsClient {
                 if(!result.isEmpty())return result;
             }catch(Exception ignored){}
         }
+        // O PlayMods divide o catálogo em várias páginas. Procurar só nas páginas 1 e 2
+        // faz termos menos comuns (ex.: GBA) parecerem inexistentes.
         CompletionService<java.util.List<AppItem>> completed=new ExecutorCompletionService<>(SEARCH_POOL);
         int jobs=0;
-        for(String section:new String[]{"games","apps"})for(int p=1;p<=2;p++){
-            final String url=HOME+section+(p==1?"":"/"+p);
-            completed.submit(()->filter(parseCards(page(url)),query));jobs++;
+        for(String section:new String[]{"games","apps"}) {
+            for(int p=1;p<=21;p++) {
+                final String url=HOME+section+(p==1?"":"/"+p);
+                completed.submit(()->filter(parseCards(page(url)),query));
+                jobs++;
+            }
         }
         Map<String,AppItem> found=new LinkedHashMap<>();
-        long deadline=System.currentTimeMillis()+10000L;
+        long deadline=System.currentTimeMillis()+25000L;
         for(int i=0;i<jobs;i++){
-            long left=deadline-System.currentTimeMillis();if(left<=0)break;
+            long left=deadline-System.currentTimeMillis();
+            if(left<=0)break;
             try{
                 Future<java.util.List<AppItem>> f=completed.poll(left,TimeUnit.MILLISECONDS);
                 if(f==null)break;
                 for(AppItem item:f.get())found.put(item.path,item);
-                if(!found.isEmpty())break;
             }catch(Exception ignored){}
         }
+        // Cancelar apenas as consultas que ainda não começaram após o prazo.
+        completed.shutdown();
         return new ArrayList<>(found.values());
     }
     public static String[] detail(AppItem item)throws IOException{
