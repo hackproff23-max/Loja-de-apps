@@ -110,7 +110,7 @@ public class DetailActivity extends AppCompatActivity {
             String d = "Sem descrição disponível.";
             String img = "";
             try {
-                String[] r = PlayModsClient.detail(item);
+                String[] r = LiteApksClient.detail(item);
                 if (!r[0].isEmpty()) d = r[0];
                 img = r[1];
             } catch (Exception ignored) {
@@ -125,7 +125,7 @@ public class DetailActivity extends AppCompatActivity {
         pool.execute(() -> {
             List<VersionItem> list = null;
             try {
-                list = PlayModsClient.versions(item);
+                list = LiteApksClient.versions(item);
             } catch (Exception ignored) {
             }
             final List<VersionItem> res = list;
@@ -233,8 +233,8 @@ public class DetailActivity extends AppCompatActivity {
         pool.execute(() -> {
             String url = null;
             try {
-                url = want != null ? PlayModsClient.resolveDownload(want.href)
-                        : PlayModsClient.latestUrl(item);
+                url = want != null ? LiteApksClient.resolveDownload(want.href)
+                        : LiteApksClient.latestUrl(item);
             } catch (Exception ignored) {
             }
             final String fu = url;
