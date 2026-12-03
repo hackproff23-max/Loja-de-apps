@@ -25,7 +25,7 @@ public class Installer {
         DownloadManager.Request r = new DownloadManager.Request(
                 Uri.parse(url));
         r.setTitle(title);
-        r.addRequestHeader("User-Agent", ApkPureClient.UA);
+        r.addRequestHeader("User-Agent", AptoideClient.UA);
         r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
         r.setDestinationInExternalFilesDir(c, Environment.DIRECTORY_DOWNLOADS, pkg + ".apk");
         DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);

@@ -39,7 +39,7 @@ public class ImageLoader {
                 File f = new File(dir, Integer.toHexString(url.hashCode()));
                 if (!f.exists()) {
                     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-                    c.setRequestProperty("User-Agent", ApkPureClient.UA);
+                    c.setRequestProperty("User-Agent", AptoideClient.UA);
                     c.setConnectTimeout(10000);
                     c.setReadTimeout(10000);
                     try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(f)) {

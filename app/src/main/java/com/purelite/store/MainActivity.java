@@ -92,7 +92,7 @@ public class MainActivity extends AppCompatActivity {
         begin();
         pool.execute(() -> {
             try {
-                List<AppItem> all = ApkPureClient.home(games);
+                List<AppItem> all = AptoideClient.home(games);
                 ui.post(() -> {
                     if (my != token) return;
                     showHome(all);
@@ -109,7 +109,7 @@ public class MainActivity extends AppCompatActivity {
         begin();
         pool.execute(() -> {
             try {
-                List<AppItem> res = ApkPureClient.search(q);
+                List<AppItem> res = AptoideClient.search(q);
                 ui.post(() -> {
                     if (my != token) return;
                     showResults(res);

@@ -108,7 +108,7 @@ public class DetailActivity extends AppCompatActivity {
             String d = "Sem descrição disponível.";
             String img = "";
             try {
-                String[] r = ApkPureClient.detail(item);
+                String[] r = AptoideClient.detail(item);
                 if (!r[0].isEmpty()) d = r[0];
                 img = r[1];
             } catch (Exception ignored) {
@@ -123,7 +123,7 @@ public class DetailActivity extends AppCompatActivity {
         pool.execute(() -> {
             List<VersionItem> list = null;
             try {
-                list = ApkPureClient.versions(item);
+                list = AptoideClient.versions(item);
             } catch (Exception ignored) {
             }
             final List<VersionItem> res = list;
@@ -215,24 +215,21 @@ public class DetailActivity extends AppCompatActivity {
         final VersionItem want = chosen;
         pool.execute(() -> {
             String url = null;
-            if (want != null) {
-                try {
-                    url = ApkPureClient.resolveDownload(want.href);
-                } catch (Exception ignored) {
-                }
+            try {
+                url = want != null ? AptoideClient.resolveDownload(want.href)
+                        : AptoideClient.latestUrl(item);
+            } catch (Exception ignored) {
             }
             final String fu = url;
             ui.post(() -> {
-                if (want != null && fu == null) {
+                if (fu == null) {
                     progress.setVisibility(View.GONE);
-                    dlStatus.setText("Não achei link APK desta versão (pode ser só XAPK). Escolha outra versão.");
+                    dlStatus.setText("Não achei o link de download desta versão. Tente outra versão.");
                     resetButton();
                     return;
                 }
-                String use = fu != null ? fu
-                        : "https://d.apkpure.com/b/APK/" + item.pkg + "?version=latest";
                 dlStatus.setText("Iniciando download...");
-                dlId = Installer.download(this, item.pkg, item.name, use);
+                dlId = Installer.download(this, item.pkg, item.name, fu);
                 ui.post(poll);
             });
         });
@@ -245,7 +242,7 @@ public class DetailActivity extends AppCompatActivity {
             return;
         }
         if (!isApk(f)) {
-            dlStatus.setText("Este app vem em formato XAPK/APKS, que ainda não é suportado (etapa 2).");
+            dlStatus.setText("Este app vem em formato APKS/XAPK, que ainda não é suportado (etapa 2).");
             return;
         }
         if (Build.VERSION.SDK_INT >= 24) {
