@@ -40,6 +40,19 @@
             android:textColor="#FFFFFF"
             android:textStyle="bold" />
 
+        <TextView
+            android:id="@+id/downloads"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:layout_marginBottom="4dp"
+            android:background="#E8F2EA"
+            android:gravity="center"
+            android:text="↓  GERENCIADOR DE DOWNLOADS"
+            android:textColor="#245D35"
+            android:textStyle="bold" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -91,6 +104,18 @@
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fillViewport="false"
+        android:scrollbars="none">
+        <LinearLayout
+            android:id="@+id/filters"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
 
     <ProgressBar
         android:id="@+id/loading"
