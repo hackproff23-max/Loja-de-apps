@@ -42,6 +42,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.VH> {
             i.putExtra("icon", it.icon);
             i.putExtra("path", it.path);
             i.putExtra("pkg", it.pkg);
+            i.putExtra("note", it.note);
             c.startActivity(i);
         });
     }
