@@ -56,6 +56,10 @@ public class MainActivity extends AppCompatActivity {
     private View loading, tabGamesLine, tabAppsLine, listMain;
     private LinearLayout sections;
     private EditText search;
+    private TextView loadMore;
+    private String activeQuery = "";
+    private int nextOffset = 0;
+    private boolean loadingMore = false;
     private boolean games = true;
     private boolean searching = false;
     private int token = 0;
@@ -80,6 +84,8 @@ public class MainActivity extends AppCompatActivity {
         rm.setLayoutManager(new LinearLayoutManager(this));
         results = new AppAdapter(R.layout.item_row);
         rm.setAdapter(results);
+        loadMore = findViewById(R.id.load_more);
+        loadMore.setOnClickListener(v -> loadMoreResults());
 
         findViewById(R.id.tab_games).setOnClickListener(v -> selectTab(true));
         findViewById(R.id.tab_apps).setOnClickListener(v -> selectTab(false));
@@ -195,6 +201,10 @@ public class MainActivity extends AppCompatActivity {
 
     private void runSearch(String q) {
         searching = true;
+        activeQuery = q;
+        nextOffset = 0;
+        loadingMore = false;
+        loadMore.setVisibility(View.GONE);
         final int my = ++token;
         sections.setVisibility(View.GONE);
         titleList.setVisibility(View.VISIBLE);
@@ -209,6 +219,8 @@ public class MainActivity extends AppCompatActivity {
                     if (my != token) return;
                     loading.setVisibility(View.INVISIBLE);
                     results.set(res);
+                    nextOffset = res.size();
+                    loadMore.setVisibility(res.size() >= 50 ? View.VISIBLE : View.GONE);
                     if (res.isEmpty()) {
                         status.setText("Nenhum resultado. Tente outro nome.");
                         status.setVisibility(View.VISIBLE);
@@ -222,6 +234,39 @@ public class MainActivity extends AppCompatActivity {
                     status.setText(message == null || message.trim().isEmpty()
                             ? "Falha ao carregar os resultados."
                             : "Falha ao carregar: " + message);
+                    status.setVisibility(View.VISIBLE);
+                });
+            }
+        });
+    }
+
+
+    private void loadMoreResults() {
+        if (loadingMore || activeQuery.isEmpty()) return;
+        loadingMore = true;
+        loadMore.setEnabled(false);
+        loadMore.setText("Carregando...");
+        final int my = token;
+        final int offset = nextOffset;
+        pool.execute(() -> {
+            try {
+                List<AppItem> page = AptoideClient.search(activeQuery, offset);
+                ui.post(() -> {
+                    if (my != token) return;
+                    results.addAll(page);
+                    nextOffset += page.size();
+                    loadMore.setVisibility(page.size() >= 50 ? View.VISIBLE : View.GONE);
+                    loadMore.setText("CARREGAR MAIS");
+                    loadMore.setEnabled(true);
+                    loadingMore = false;
+                });
+            } catch (Exception e) {
+                ui.post(() -> {
+                    if (my != token) return;
+                    loadMore.setText("TENTAR NOVAMENTE");
+                    loadMore.setEnabled(true);
+                    loadingMore = false;
+                    status.setText("Não foi possível carregar mais resultados: " + e.getMessage());
                     status.setVisibility(View.VISIBLE);
                 });
             }
