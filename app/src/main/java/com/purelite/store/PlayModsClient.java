@@ -76,16 +76,59 @@ public final class PlayModsClient {
             if(s.length()>70)s=s.substring(0,70);return "playmods_"+s.toLowerCase(Locale.ROOT);
         }catch(Exception e){return "playmods_app";}
     }
-    private static java.util.List<AppItem> parseCards(Document d){
-        Map<String,AppItem> out=new LinkedHashMap<>();
-        for(Element a:d.select("a[href*='/app/'],a[href*='/game/']")){
-            String href=abs(a,"href");if(!catalogUrl(href))continue;
-            String name=clean(a.select("h1,h2,h3,h4,.title,.name,[class*=title]").text());
-            if(name.isEmpty())name=clean(a.attr("title"));
-            if(name.isEmpty())name=clean(a.text());
-            name=name.replaceAll("(?i)\\b(Download Mod|Baixar Mod|MOD APK)\\b","").trim();
-            if(name.isEmpty()||name.length()>120)continue;
-            out.put(href,new AppItem(name,image(a),href,packageKey(href)));
+    private static String extractName(Element a) {
+        // A estrutura atual mistura título, nota, descrição e botão dentro do mesmo link.
+        for (String selector : new String[]{"h1,h2,h3,h4", "[class*=title]", "[class*=name]", "[itemprop=name]"}) {
+            for (Element e : a.select(selector)) {
+                String value = clean(e.text());
+                if (value.length() >= 2 && value.length() <= 100
+                        && !value.toLowerCase(Locale.ROOT).contains("download mod")
+                        && !value.toLowerCase(Locale.ROOT).contains("baixar mod")) return value;
+            }
+        }
+        // Fallback: o primeiro texto antes da nota/versão e da descrição do app.
+        String raw = clean(a.text());
+        if (raw.isEmpty()) raw = clean(a.attr("aria-label"));
+        if (raw.isEmpty()) raw = clean(a.attr("title"));
+        java.util.regex.Matcher rating = java.util.regex.Pattern
+                .compile("^(.{2,90}?)(?:\\\\s+\\\\d(?:\\\\.\\\\d)?(?:\\\\s|$))").matcher(raw);
+        if (rating.find()) return clean(rating.group(1));
+        int download = raw.toLowerCase(Locale.ROOT).indexOf("download mod");
+        if (download > 0) raw = raw.substring(0, download);
+        int portuguese = raw.toLowerCase(Locale.ROOT).indexOf("baixar mod");
+        if (portuguese > 0) raw = raw.substring(0, portuguese);
+        // Se o card não tiver heading, usa o menor texto interno que pareça um título.
+        String best = "";
+        for (Element e : a.select("span,div,p,strong,b")) {
+            String value = clean(e.ownText());
+            if (value.length() >= 2 && value.length() <= 90
+                    && (best.isEmpty() || value.length() < best.length())) best = value;
+        }
+        if (!best.isEmpty()) return best;
+        // Último recurso: nunca descarta um card só porque a descrição veio junto.
+        if (raw.length() > 90) raw = raw.substring(0, 90).trim();
+        return clean(raw);
+    }
+
+    private static java.util.List<AppItem> parseCards(Document d) {
+        Map<String, AppItem> out = new LinkedHashMap<>();
+        for (Element a : d.select("a[href]")) {
+            String href = abs(a, "href");
+            if (!catalogUrl(href)) continue;
+            String name = extractName(a);
+            name = name.replaceAll("(?i)\\\\b(Download Mod|Baixar Mod|MOD APK)\\\\b", "").trim();
+            if (name.isEmpty() || name.length() > 120) continue;
+            String icon = image(a);
+            // Não deixa uma imagem decorativa do card substituir a capa: prefere imagem com alt.
+            if (icon.isEmpty()) {
+                Element img = a.selectFirst("img");
+                if (img != null) {
+                    String candidate = img.attr("abs:src");
+                    if (candidate.isEmpty()) candidate = img.attr("abs:data-src");
+                    if (candidate.startsWith("http")) icon = candidate;
+                }
+            }
+            out.put(href, new AppItem(name, icon, href, packageKey(href)));
         }
         return new ArrayList<>(out.values());
     }
