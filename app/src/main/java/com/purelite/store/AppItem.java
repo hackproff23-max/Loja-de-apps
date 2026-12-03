@@ -3,19 +3,28 @@ package com.purelite.store;
 public class AppItem {
     public final String name;
     public final String icon;
-    public final String path; // /slug/pacote
+    public final String path;
     public final String pkg;
-    public final String note; // aviso de incompatibilidade ("" = compatível)
+    public final String note;
+    public final String version;
+    public final long versionCode;
 
     public AppItem(String name, String icon, String path, String pkg) {
-        this(name, icon, path, pkg, "");
+        this(name, icon, path, pkg, "", "", -1);
     }
 
     public AppItem(String name, String icon, String path, String pkg, String note) {
-        this.name = name;
-        this.icon = icon;
-        this.path = path;
-        this.pkg = pkg;
-        this.note = note;
+        this(name, icon, path, pkg, note, "", -1);
+    }
+
+    public AppItem(String name, String icon, String path, String pkg, String note,
+                   String version, long versionCode) {
+        this.name = name == null ? "" : name;
+        this.icon = icon == null ? "" : icon;
+        this.path = path == null ? "" : path;
+        this.pkg = pkg == null ? "" : pkg;
+        this.note = note == null ? "" : note;
+        this.version = version == null ? "" : version;
+        this.versionCode = versionCode;
     }
 }
