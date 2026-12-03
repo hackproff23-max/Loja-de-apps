@@ -76,14 +76,17 @@ public final class AptoideClient {
     }
 
     public static List<AppItem> search(String query) throws Exception {
-        return search(query, false);
+        return search(query, 0);
     }
 
     public static List<AppItem> search(String query, boolean ignored) throws Exception {
+        return search(query, 0);
+    }
+
+    public static List<AppItem> search(String query, int offset) throws Exception {
         if (query == null || query.trim().length() < 2) return new ArrayList<>();
-        JSONObject json = request("apps/search", query.trim(), 0);
-        List<AppItem> items = parse(json);
-        return items;
+        JSONObject json = request("apps/search", query.trim(), Math.max(0, offset));
+        return parse(json);
     }
 
     public static List<AppItem> home(boolean games) throws Exception {
